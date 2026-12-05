@@ -13,6 +13,26 @@ answers. I'll ask explicitly if I want the full answer.
   `JOURNAL.md` (newest last) covering what was done, decisions made and why,
   open questions, and the next steps. Also update the "Current status" block
   below and tick off finished items in the task checklist.
+- **Also at the end of every session:** write a study note for my Obsidian
+  vault at `/home/robert/Documents/Vaults/Engineering/`. JOURNAL.md is the
+  project history; this note is for me to come back to and study.
+  - Read the vault's own `CLAUDE.md` first and follow its conventions:
+    frontmatter `tags` + `date` (MM-DD-YYYY), wikilinks only (no `.md`
+    links), Title Case file names, callouts it lists.
+  - Location: `99 - WORKBENCH/Motor Test Stand/` (create it if missing).
+    File name: `Motor Test Stand Session NN - <Main Topic>.md`, where NN
+    continues the numbering already in that folder (01, 02, ...).
+  - Tags: `notes`, `Motor_Test_Stand`, plus subject tags for what was
+    covered (e.g. `Go`, `Neovim`, `Rust`, `Electronics`).
+  - Content: explain concepts and the *why*, not only what was done. For
+    each topic: the concept, the problem or error that came up, how it was
+    solved, the commands/config involved, and pitfalls. Include the
+    decisions made and their reasons, then a "Review Questions" section I
+    can quiz myself with (answers hidden in a collapsed callout).
+  - Link to `[[Motor Test Stand Rework]]` and other related notes that
+    exist in the vault (e.g. `[[Learning Go]]`).
+  - Only create the new note. Don't edit or move existing vault notes, and
+    don't commit or push in the vault.
 
 ## Current status
 _Replace this block each session; don't append to it._
@@ -138,7 +158,7 @@ checkpoint for the other department, not a hard demo.
 
 ### Workspace
 - [x] Go toolchain, gopls, goimports installed
-- [ ] Confirm format-on-save in Neovim runs goimports (organizes imports)
+- [x] Confirm format-on-save in Neovim runs goimports (organizes imports)
 - [ ] Confirm HTML LSP attaches to the Go template file extension
 - [ ] Learn tmux basics (when SSH work on the Pi starts)
 

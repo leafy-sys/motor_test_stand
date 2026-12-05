@@ -90,7 +90,7 @@ SQLite waits until after M5, but the data model should leave room for it.
 - Note: the older "Timeline → Order" and "Deferred until after the demo"
   lines in CLAUDE.md still describe the pre-change plan. Rewrite or remove
   them so they don't conflict with the checklist.
-- Nothing committed yet. `CLAUDE.md` and `JOURNAL.md` are untracked.
+- `CLAUDE.md` and `JOURNAL.md` committed (8ec2886) and pushed to GitHub.
 
 ### Next steps
 1. Confirm Neovim format-on-save runs goimports.
