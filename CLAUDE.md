@@ -1,0 +1,200 @@
+# Project Context: Dryer Motor Endurance Test Stand
+
+## How to work with me
+I'm trying to learn and rely on AI less. Guide me toward solutions (hints,
+questions, reviewing my work) rather than handing over finished code or
+answers. I'll ask explicitly if I want the full answer.
+
+## Session journal
+- **At the start of every session:** read `JOURNAL.md`, at least the most
+  recent entries, to pick up where the last session left off. Read older
+  entries when the history of a decision matters.
+- **At the end of every session:** add a detailed entry to the end of
+  `JOURNAL.md` (newest last) covering what was done, decisions made and why,
+  open questions, and the next steps. Also update the "Current status" block
+  below and tick off finished items in the task checklist.
+
+## Current status
+_Replace this block each session; don't append to it._
+- Planning done; HMI-first priority chosen (see task checklist).
+- Next: HMI milestone 1 (Go skeleton serving one page), then draft the
+  milestone 2 data-model structs for review.
+- Workspace: confirm format-on-save runs goimports in Neovim.
+
+## Goal
+Retrofit an existing test stand to run automated, side-loaded start/stop
+endurance testing on up to 12 dryer motors (start with 8). Side-loading is
+pneumatic and manually adjusted. NOT automated, out of scope.
+
+## Requirements (from the spec sheet)
+- Cycle count (on/off cycles), stored persistently
+- On-time hour counter (nice-to-have for the first rework)
+- Adjustable on/off times
+- Monitor motor current; shut a station off on failure
+  - Max inrush (startup) current threshold
+  - Max running current threshold
+  - Thresholds adjustable per motor type
+- Per-station off/failure indication (light or equivalent)
+
+## Hardware (in hand)
+- **Motors:** 120 V/60 Hz, 1/3 HP, 5.4 A, thermally protected, split-phase
+  with centrifugal start switch
+- **Current sensors:** AutomationDirect AcuAMP ACT050-10-F, self-powered,
+  average-responding, 0–10 VDC output, jumper ranges 0–10/20/50 A,
+  ~100 ms response, **1 MΩ minimum load**, output can reach **15 V on
+  overload**. Existing stand has 3 per station (STA1, STA1-CT2, STA1-CT3...);
+  plan uses 2 per station (main + start winding). Third likely for old
+  heater circuit: confirm.
+- **ADC:** ADS1115 boards (Qoroos, 2×4-packs = 8 boards; need 6). Must
+  verify they're real ADS1115, not relabeled ADS1015 (check whether the
+  low 4 bits are always 0).
+- **Divider:** 680k/330k (≈0.327 ratio, 1.01 MΩ total: chosen to satisfy
+  the sensor's 1 MΩ min load). 1% metal film resistors on hand.
+- **SSRs:** Crydom CMRD4845-10, 4–32 VDC control input, 480 VAC/45 A out
+- **Fuses:** 30 A Class J (Bussmann JT60030 holders), protect wiring, not
+  the motor
+- **Output driver:** 2× 8-ch optocoupler/MOSFET DIN boards (LTV-354T opto,
+  FQD20N06 low-side MOSFETs, 270 Ω input resistors, flyback diodes).
+  **These are the 5 V-input version, not 3.3 V.** Low-side: SSR+ to VCC
+  (24 V), SSR− to oN.
+- **MCUs:** 3× RP2040 Pico clones (USB-C) — 2 used, 1 spare. Plus a
+  homemade Pico debug probe (SWD).
+- **Breakout:** BLONWINER Pico terminal board with per-pin LEDs (buffered
+  by 74HC04s)
+- **HMI:** Raspberry Pi 5 (8GB) + 10.1" touchscreen in a custom 3D-printed
+  enclosure with external USB hub; 128 GB High Endurance microSD
+- **Misc on hand:** transistor kit (2N2222, 2N3904, S8050...), ceramic cap
+  kit (0.1–10 µF), small 24 V/0.625 A supply for bench testing
+
+## Architecture decisions
+- **2 Picos, 6 stations each.** Rationale: GPIO count (if using per-station
+  lights), GPIO current budget for driving opto inputs, fault isolation
+  (a crash only stops 6 stations). NOT because one Pico lacks processing
+  power: it doesn't.
+- Picos plug into the Pi 5's internal USB 2.0 ports (stand max is 12
+  stations, so using all 4 ports is fine)
+- Two I2C buses per Pico, 3 ADS1115 per Pico, addresses 0x48–0x4B
+- **Pico firmware:** Rust, Embassy (embassy-rp, embassy-usb CDC serial),
+  probe-rs for flashing, defmt over RTT for debug logs (keeps USB serial
+  clean for telemetry)
+- **HMI:** leaning Go + HTMX served locally, shown in Chromium kiosk mode;
+  SQLite (modernc.org/sqlite, no cgo) with batched writes, WAL mode
+- Stable device naming for Picos via /dev/serial/by-id or a udev rule
+- Two watchdogs: RP2040 hardware watchdog (firmware hang) and a comms
+  timeout (Pi goes silent). Pico reset state = all SSRs off (GPIO pull-downs).
+
+## Open problems (I need to work these out)
+1. **ADC input impedance:** divider source impedance (~222 kΩ) vs. ADS1115
+   switched-cap input. Options: op-amp buffer or a cap on the ADC input.
+   Need to pick a cap value: RC time constant vs. sensor's 100 ms response.
+2. **15 V overload:** what does 15 V through the divider do to an ADS1115
+   powered at 3.3 V? Need clamping (Schottky?) and a range jumper choice
+   given 5.4 A running current and startup inrush.
+3. **5 V amplifier boards at 3.3 V:** bench test input current at 3.3 V and
+   3.0 V, confirm reliable SSR switching. Fallback: NPN transistor (from kit)
+   or ULN2803 per channel, COM to 5 V; need to size base resistor (min hFE,
+   overdrive 5–10×). Also check the RP2040 GPIO drive strength and total
+   IOVDD current budget.
+4. **Fault logic:** build a fault table: commanded on/off × main current ×
+   start current × time since start. Include: start-winding current that
+   never drops (stuck centrifugal switch), zero current while ON (thermal
+   protector / open winding / SSR failed open), current while OFF (SSR
+   failed shorted).
+5. **Comms-timeout behavior:** stop immediately, or finish the cycle and hold?
+6. **Who owns timing/trips:** leaning Pico owns cycle timing + trips (works
+   if Pi hangs); Pi pushes config, logs, displays.
+7. **Indicator lights:** 16 amplifier outputs - 12 SSRs = 4 left. Decide:
+   HMI-only, direct LEDs, GPIO expander, or more outputs.
+8. **Thresholds:** set per motor model from baseline runs (mean ± kσ);
+   log steady-state current per cycle to catch drift.
+
+## Timeline
+Start wiring into the stand ~Dec 12. Goal for then: show progress, not a
+finished system.
+
+**Demo target:** one Pico → amplifier → SSR → motor, reading both sensors
+for one station via ADS1115, adjustable on/off cycling, overcurrent trip,
+cycle count, plus a printed pinout/wiring table.
+
+**Order:**
+1. Hardware checks (amplifier at 3.3 V, ADS1115 genuine?, which CTs)
+2. One ADS1115 reading one sensor through the divider (defmt output)
+3. GPIO → amplifier → SSR, timed on/off cycle on the Pico
+4. Thresholds, trip logic, cycle counting
+5. Full pinout/wiring table
+6. Buffer
+
+Deferred until after the demo: Pi HMI, SQLite, serial protocol, second Pico.
+
+## This weekend (bench at home, no mains)
+Testing the Pico → ADS1115 and Pico → amplifier → SSR paths. Simulating the
+0–10 V sensor output with a bench supply or potentiometer. Using the SSR's
+input LED to confirm switching (no load).
+
+## Task checklist
+Updated 2026-12-04. Priority changed: HMI to a usable baseline first (with a
+simulated stand), then Pico work. The Dec 12 wiring date is a soft progress
+checkpoint for the other department, not a hard demo.
+
+### Workspace
+- [x] Go toolchain, gopls, goimports installed
+- [ ] Confirm format-on-save in Neovim runs goimports (organizes imports)
+- [ ] Confirm HTML LSP attaches to the Go template file extension
+- [ ] Learn tmux basics (when SSH work on the Pi starts)
+
+### HMI baseline (Go + HTMX, simulated stand)
+- [ ] M1 Skeleton: go mod init, net/http + html/template, one page; embed.FS
+      for templates/static/htmx.min.js
+- [ ] M2 Data model (structs only, reviewed before building on it): station
+      config vs. state, MotorProfile + thresholds, state machine, fault record
+- [ ] Draft the Pico ↔ Pi message lists (up: telemetry/events/faults; down:
+      config/commands), since the data model depends on them
+- [ ] Decide who holds the source of truth for the cycle count (Pico flash,
+      SQLite, or both) and how disagreements are resolved
+- [ ] M3 Simulator behind an interface (fake inrush/running current, cycles,
+      injected failures); pick mutex vs. single-owner goroutine for state
+- [ ] M4 Overview screen: 12-tile grid (8 active), live updates via HTMX
+      polling; sized for the 10.1" touchscreen
+- [ ] M5 Controls + config: start/stop/clear fault, on/off times, motor
+      profile; decide what is editable while a station runs
+- [ ] Cross-compile for the Pi 5 (arm64) and run it in Chromium kiosk mode
+- [ ] Show the UI to the other department
+
+### After the HMI baseline
+- [ ] SQLite (modernc.org/sqlite, WAL, batched writes): cycle counts, faults,
+      per-cycle steady-state current
+- [ ] Serial protocol: framing choice (newline JSON vs. COBS + postcard),
+      message rates for display vs. logging
+- [ ] Stable Pico device names (/dev/serial/by-id or udev rule)
+- [ ] On-time hour counter (nice-to-have)
+
+### Hardware checks (bench, no mains)
+- [ ] Amplifier boards at 3.3 V and 3.0 V: input current, reliable SSR
+      switching; fallback NPN/ULN2803 + base resistor sizing if not
+- [ ] RP2040 GPIO drive strength and total IOVDD current budget
+- [ ] ADS1115 genuine? (low 4 bits not always 0)
+- [ ] Confirm what the third CT per station measures
+- [ ] Choose CT range jumper (5.4 A running + inrush)
+
+### Analog front end
+- [ ] ADC input impedance: op-amp buffer vs. cap on ADC input; pick cap value
+      (RC time constant vs. 100 ms sensor response)
+- [ ] 15 V overload protection: clamping for an ADS1115 at 3.3 V
+
+### Pico firmware (Rust, Embassy)
+- [ ] One ADS1115 reading one sensor through the divider (defmt output)
+- [ ] GPIO → amplifier → SSR, timed on/off cycle
+- [ ] Thresholds, trip logic, cycle counting
+- [ ] Fault table: commanded on/off × main current × start current × time
+      since start (stuck centrifugal switch, zero current while ON, current
+      while OFF)
+- [ ] Hardware watchdog + comms-timeout watchdog; decide timeout behavior
+      (stop immediately vs. finish cycle and hold)
+- [ ] Persistent cycle count storage
+- [ ] Second Pico (stations 7–12)
+
+### Stand integration
+- [ ] Full pinout/wiring table (printed)
+- [ ] Decide indicator lights (HMI-only, LEDs, GPIO expander, more outputs)
+- [ ] Wire first station into the stand (~Dec 12 checkpoint)
+- [ ] Baseline runs per motor model → thresholds (mean ± kσ)
