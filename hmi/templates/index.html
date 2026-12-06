@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ .Title }}</title>
+    <!-- Simple dark mode styling -->
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+            padding: 2rem;
+        }
+
+        button {
+            background: #0284c7;
+            color: white;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 0.375rem;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #0369a1;
+        }
+
+        .card {
+            background: #1e293b;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            margin-top: 1rem;
+        }
+    </style>
+
+    <script src="/static/htmx.min.js"></script>
+</head>
+
+<body>
+    <h1>{{ .Title }}</h1>
+    <p>Yep! It's still under active development.</p>
+
+
+    <button hx-get="/time" hx-target="#clock">Get time</button>
+    <div id="clock"></div>
+
+</body>
+
+</html>

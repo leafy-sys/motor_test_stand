@@ -36,10 +36,13 @@ answers. I'll ask explicitly if I want the full answer.
 
 ## Current status
 _Replace this block each session; don't append to it._
-- Planning done; HMI-first priority chosen (see task checklist).
-- Next: HMI milestone 1 (Go skeleton serving one page), then draft the
-  milestone 2 data-model structs for review.
-- Workspace: confirm format-on-save runs goimports in Neovim.
+- HMI M1 done (2026-12-05): Go server in `hmi/` with own mux, embedded
+  `html/template` page, embedded static files, self-hosted htmx 2.0.11,
+  working `hx-get` round trip. Neovim format-on-save fixed (conform.nvim).
+- Next: answer the Step C review questions; draft the Pico ↔ Pi message
+  lists; then M2 data-model structs for review.
+- Templates use `.html` (HTML LSP attaches); watch for the HTML formatter
+  mangling `{{ range }}` blocks.
 
 ## Goal
 Retrofit an existing test stand to run automated, side-loaded start/stop
@@ -159,11 +162,12 @@ checkpoint for the other department, not a hard demo.
 ### Workspace
 - [x] Go toolchain, gopls, goimports installed
 - [x] Confirm format-on-save in Neovim runs goimports (organizes imports)
-- [ ] Confirm HTML LSP attaches to the Go template file extension
+- [x] Confirm HTML LSP attaches to the Go template file extension
+      (chose `.html`)
 - [ ] Learn tmux basics (when SSH work on the Pi starts)
 
 ### HMI baseline (Go + HTMX, simulated stand)
-- [ ] M1 Skeleton: go mod init, net/http + html/template, one page; embed.FS
+- [x] M1 Skeleton: go mod init, net/http + html/template, one page; embed.FS
       for templates/static/htmx.min.js
 - [ ] M2 Data model (structs only, reviewed before building on it): station
       config vs. state, MotorProfile + thresholds, state machine, fault record
