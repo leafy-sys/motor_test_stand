@@ -19,10 +19,16 @@ button:hover {
 }
 
 .card {
-  background: #1e293b;
-  padding: 1rem;
-  border-radius: 0.5rem;
-  margin-top: 1rem;
+  background-color: #1e293b; /* Matches your dark card background */
+  border-radius: 12px;
+  padding: 24px; /* Creates breathing room around the edges */
+
+  display: flex;
+  flex-direction: column; /* Stacks elements vertically */
+  align-items: center; /* Centers elements horizontally */
+  justify-content: center; /* Centers elements vertically */
+  text-align: center;
+  gap: 3px; /* Evenly spaces out the image, button, and link */
 }
 
 .card-grid {
@@ -49,41 +55,62 @@ button:hover {
   }
 }
 
-/* Add a black background color to the top navigation */
-.topnav {
-  background-color: #0284c7;
-  color: white;
-  border: none;
-  padding: 1px 20px;
-  border-radius: 0.375rem;
-  cursor: pointer;
-  overflow: hidden;
+.card-img {
+  filter: brightness(0) invert(1);
+  width: 100px;
+  height: 100px;
+  object-fit: contain;
 }
 
-/* Style the links inside the navigation bar */
+.card-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.card-btn {
+  color: #38bdf8;
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition: color 0.15s ease;
+}
+
+.topnav {
+  display: flex;
+  align-items: center;
+  background-color: #0284c7;
+  padding: 0 20px;
+  border-radius: 0.375rem;
+  overflow: hidden;
+  margin-bottom: 10px;
+  height: 30px;
+}
+
 .topnav a {
-  float: left;
+  display: flex;
+  align-items: center;
   color: #f2f2f2;
-  text-align: center;
   padding: 14px 16px;
   text-decoration: none;
   font-size: 17px;
+  cursor: pointer;
 }
 
-/* Change the color of links on hover */
 .topnav a:hover {
   background-color: #ddd;
   color: black;
 }
 
-/* Add a color to the active/current link */
 .topnav a.active {
   background-color: #04aa6d;
   color: white;
 }
 
 .topnav a.split {
-  float: right;
+  margin-left: auto;
   background-color: #04aa6d;
   color: white;
 }
