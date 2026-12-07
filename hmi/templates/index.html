@@ -33,6 +33,30 @@
             border-radius: 0.5rem;
             margin-top: 1rem;
         }
+
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1.5rem;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .card-grid {
+            grid-auto-rows: 1fr;
+        }
+
+        @media (max-width: 900px) {
+            .card-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 550px) {
+            .card-grid {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 
     <script src="/static/htmx.min.js"></script>
@@ -45,6 +69,30 @@
 
     <button hx-get="/time" hx-target="#clock">Get time</button>
     <div id="clock"></div>
+
+    <section class="card-grid">
+        <!-- Repeat this card block 12 times -->
+        <article class="card">
+            <img src="https://placeholder.com" alt="Card 1" class="card-img">
+            <div class="card-content">
+                <h3 class="card-title">Card 1</h3>
+                <p class="card-text">Card description text.</p>
+                <a href="#" class="card-btn">Read More</a>
+            </div>
+        </article>
+
+        <article class="card">...</article>
+        <article class="card">...</article>
+        <article class="card">...</article>
+        <article class="card">...</article>
+        <article class="card">...</article>
+        <article class="card">...</article>
+        <article class="card">...</article>
+        <article class="card">...</article>
+        <article class="card">...</article>
+        <article class="card">...</article>
+        <article class="card">...</article>
+    </section>
 
 </body>
 
