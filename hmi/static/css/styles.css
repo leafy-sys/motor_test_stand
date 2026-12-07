@@ -18,6 +18,10 @@ button:hover {
   background: #0369a1;
 }
 
+.main {
+  width: 100%;
+}
+
 .card {
   background-color: #1e293b; /* Matches your dark card background */
   border-radius: 12px;
@@ -35,8 +39,8 @@ button:hover {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 1.5rem;
-  max-width: 1200px;
-  margin: 0 auto;
+  grid-auto-rows: 1fr;
+  width: 100%;
 }
 
 .card-grid {
