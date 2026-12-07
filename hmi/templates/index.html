@@ -1,99 +1,50 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{{ .Title }}</title>
     <!-- Simple dark mode styling -->
-    <style>
-        body {
-            font-family: system-ui, sans-serif;
-            background: #0f172a;
-            color: #f8fafc;
-            padding: 2rem;
-        }
-
-        button {
-            background: #0284c7;
-            color: white;
-            border: none;
-            padding: 0.5rem 1rem;
-            border-radius: 0.375rem;
-            cursor: pointer;
-        }
-
-        button:hover {
-            background: #0369a1;
-        }
-
-        .card {
-            background: #1e293b;
-            padding: 1rem;
-            border-radius: 0.5rem;
-            margin-top: 1rem;
-        }
-
-        .card-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 1.5rem;
-            max-width: 1200px;
-            margin: 0 auto;
-        }
-
-        .card-grid {
-            grid-auto-rows: 1fr;
-        }
-
-        @media (max-width: 900px) {
-            .card-grid {
-                grid-template-columns: repeat(2, 1fr);
-            }
-        }
-
-        @media (max-width: 550px) {
-            .card-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-    </style>
-
+    <link rel="stylesheet" href="/static/css/styles.css" />
     <script src="/static/htmx.min.js"></script>
-</head>
+  </head>
 
-<body>
-    <h1>{{ .Title }}</h1>
-    <p>Yep! It's still under active development.</p>
+  <body>
+    <!-- <h1>{{ .Title }}</h1> -->
+    <!-- <p>Yep! It's still under active development.</p> -->
 
+    <div class="topnav">
+      <a class="active" href="#home">Home</a>
+      <a href="#news">File</a>
+      <a href="#contact">Edit</a>
+      <a href="#about">View</a>
+      <a href="#help">Help</a>
 
-    <button hx-get="/time" hx-target="#clock">Get time</button>
-    <div id="clock"></div>
+      <a href="#login" class="split">Login</a>
+    </div>
 
     <section class="card-grid">
-        <!-- Repeat this card block 12 times -->
-        <article class="card">
-            <img src="https://placeholder.com" alt="Card 1" class="card-img">
-            <div class="card-content">
-                <h3 class="card-title">Card 1</h3>
-                <p class="card-text">Card description text.</p>
-                <a href="#" class="card-btn">Read More</a>
-            </div>
-        </article>
+      <!-- Repeat this card block 12 times -->
+      <article class="card">
+        <img src="https://placeholder.com" alt="Card 1" class="card-img" />
+        <div class="card-content">
+          <button hx-get="/time" hx-target="#clock">Get time</button>
+          <div id="clock"></div>
+          <a href="#" class="card-btn">Read More</a>
+        </div>
+      </article>
 
-        <article class="card">...</article>
-        <article class="card">...</article>
-        <article class="card">...</article>
-        <article class="card">...</article>
-        <article class="card">...</article>
-        <article class="card">...</article>
-        <article class="card">...</article>
-        <article class="card">...</article>
-        <article class="card">...</article>
-        <article class="card">...</article>
-        <article class="card">...</article>
+      <article class="card">...</article>
+      <article class="card">...</article>
+      <article class="card">...</article>
+      <article class="card">...</article>
+      <article class="card">...</article>
+      <article class="card">...</article>
+      <article class="card">...</article>
+      <article class="card">...</article>
+      <article class="card">...</article>
+      <article class="card">...</article>
+      <article class="card">...</article>
     </section>
-
-</body>
-
+  </body>
 </html>
