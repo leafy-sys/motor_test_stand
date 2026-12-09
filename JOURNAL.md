@@ -216,3 +216,229 @@ session.
    thresholds, state enum, fault record), brought for review before use.
 4. Learn `{{ define }}` / `{{ template }}` / `ExecuteTemplate` ahead of M4
    (one tile template used both in the full page and as a polled fragment).
+
+---
+
+## 2026-12-09: Switch to firmware; Rust/Embassy setup on the Pi, F0 blinky, F1 ADS1115 working
+
+### Summary
+Switched from the HMI to the Pico firmware (the UI is in good shape; work had
+stalled on it). Set up a full Rust/Embassy/probe-rs environment on the Pi 5,
+flashed a blinky over SWD with defmt logs over RTT (F0), then got one ADS1115
+talking over I2C, confirmed it is a genuine 16-bit part, and read a bench
+supply through the 680k/330k divider (F1, start of F2). Session was run from
+the Pi at work.
+
+### Context and decisions
+- **Firmware before HMI M2.** The 12-04 plan was HMI baseline first. Changed
+  because the UI is good enough to show and progress had stalled; the Pico
+  work will also settle the Pico ↔ Pi message lists that M2 waits on.
+- **Machines.** Arch *desktop* (home; earlier entries said "laptop"),
+  Raspberry Pi 5 (this session), Windows 11 work laptop (Rust tools set up,
+  but **only Gemini is approved on work devices**, so Claude never runs
+  there), maybe a Gentoo laptop later. At work: write code on the Pi, push,
+  pull on the work laptop if needed. In practice, the Pi can now build *and*
+  flash on its own.
+- **Rust installed on the Pi too** (not only on the work laptop), so
+  rust-analyzer and `cargo build` catch errors before a push/pull round trip.
+- **Layout:** `firmware/` next to `hmi/`, one Cargo package (not a workspace
+  yet). Cargo and rustup find `.cargo/config.toml` and `rust-toolchain.toml`
+  by searching the current folder and its parents, never subfolders, so
+  **always run cargo from `firmware/`**.
+- **Open design question noted:** for the 2nd Pico, same binary with a
+  runtime station offset (from what?) vs. two builds with a compile-time
+  setting. Decides single crate vs. workspace later.
+- **Protocol spec home:** a plain document (e.g. `docs/protocol.md`), since
+  the messages are shared between Rust and Go.
+
+### Development environment setup (detailed)
+
+**1. Repo-level fixes**
+- **`.gitignore` (new, repo root).** `cargo new` inside an existing git repo
+  creates *no* `.gitignore` (it only writes one when it also runs `git init`),
+  and the repo had none at all, so a `git add .` after a build would have
+  committed `firmware/target/` (hundreds of MB). Contents: `target/`,
+  `/hmi/hmi` and `/hmi/hmi.exe` (`go build` names the binary after the
+  folder), `*.swp`, `*~`. Verified with dummy files and
+  `git status --ignored`.
+- **`.gitattributes` (new, repo root):** `* text=auto eol=lf`, so the Windows
+  work laptop checks files out with LF instead of CRLF. All tracked files were
+  already LF (`git ls-files --eol`), so nothing was renormalized.
+
+**2. PATH for cargo-installed tools**
+- `rustup` on the Pi came from **Debian's package** (`/usr/bin/rustup`; 
+  `/usr/bin/cargo` and `/usr/bin/rustc` are symlinks to it, i.e. rustup
+  proxies, not Debian's own Rust). Unlike the rustup.rs installer it does not
+  add `~/.cargo/bin` to PATH, so anything from `cargo install` (probe-rs)
+  would not be found.
+- Fix: appended to `~/.bashrc` (same guard pattern as the existing
+  `~/.local/bin` line, so it is never added twice):
+  `case ":$PATH:" in *":$HOME/.cargo/bin:"*) ;; *) PATH="$HOME/.cargo/bin:$PATH" ;; esac`
+  `.bashrc` because `~/.profile` sources it, so terminals and SSH logins
+  both get it. Backup of the old file was made in the session scratchpad.
+
+**3. Toolchain pin: `firmware/rust-toolchain.toml`**
+- `channel = "1.100"` (minor-version pin; bump on purpose, in its own commit),
+  `targets = ["thumbv6m-none-eabi"]` (Cortex-M0+, no FPU),
+  `components = ["rustfmt", "clippy"]` (rust-analyzer comes from Mason).
+- rustup installed the toolchain and target automatically on first use
+  (rustup 1.27.1 on the Pi). The work laptop should do the same if its rustup
+  auto-installs; otherwise `rustup toolchain install` in `firmware/`.
+
+**4. `firmware/.cargo/config.toml`**
+- `[build] target = "thumbv6m-none-eabi"`, so plain `cargo build` works.
+- Runner for `cfg(all(target_arch = "arm", target_os = "none"))`:
+  `probe-rs run --chip RP2040` → `cargo run` flashes over SWD, resets, and
+  prints defmt logs from RTT. Same command on Linux and Windows.
+- `[env] DEFMT_LOG = "debug"` (compile-time filter; lower levels are removed
+  from the binary).
+
+**5. `firmware/memory.x`**
+- `BOOT2` 0x10000000, 0x100 (second-stage bootloader for the QSPI flash,
+  supplied by embassy-rp via `link-rp.x`); `FLASH` 0x10000100,
+  2048K − 0x100; `RAM` 0x20000000, 264K (all banks as one block).
+- 2 MB flash declared on purpose: clones may have more, declaring less is
+  safe, more is not. Revisit when the persistent cycle count needs a flash
+  region at the end.
+
+**6. `firmware/build.rs`**
+- Copies `memory.x` into `OUT_DIR` and adds it to the linker search path;
+  reruns only when `memory.x` changes; linker args `--nmagic`, `-Tlink.x`
+  (cortex-m-rt vector table/sections), `-Tlink-rp.x` (BOOT2 placement),
+  `-Tdefmt.x` (defmt string table).
+
+**7. `firmware/Cargo.toml`** (versions from crates.io on 2026-12-09, matched
+to the embassy-rp v0.10.0 release examples)
+- `embassy-rp 0.10.0` (`rp2040`, `defmt`, `time-driver`,
+  `critical-section-impl`, `unstable-pac`), `embassy-executor 0.10.0`
+  (`platform-cortex-m`, `executor-thread`, `defmt`; note: 0.10 renamed
+  `arch-cortex-m` → `platform-cortex-m`), `embassy-time 0.5.2` (`defmt`,
+  `defmt-timestamp-uptime`), `defmt 1.2.0`, `defmt-rtt 1.3.1`,
+  `panic-probe 1.0.0` (`print-defmt`), `cortex-m 0.7.10` (`inline-asm`),
+  `cortex-m-rt 0.7.7`.
+- `[profile.dev] opt-level = "s"` (unoptimized embassy is big and slow);
+  `[profile.release] debug = 2, lto = true, opt-level = "s"` (debug info is
+  not flashed; probe-rs/defmt use it).
+- `Cargo.lock` is committed (binary crate → reproducible builds across
+  machines).
+- Harmless warning on every build: `proc-macro-error2 v2.0.1` "will be
+  rejected by a future version of Rust" (a dependency, not our code).
+
+**8. Verification**
+- Debug and release builds clean. `readelf` on the release ELF: `.boot2` at
+  0x10000000 (256 B), `.vector_table` at 0x10000100, entry 0x100001c1,
+  ~9 KB of flash.
+
+**9. probe-rs**
+- `cargo install probe-rs-tools --locked` → probe-rs 0.32.0 (+ cargo-flash,
+  cargo-embed) in `~/.cargo/bin`. Built fine without `libudev-dev`.
+- `probe-rs list` found "Debugprobe on Pico (CMSIS-DAP)" (2e8a:000c). USB
+  access worked with no udev rules or sudo (user is in `plugdev`; the device
+  node had group `plugdev` + an ACL).
+- First SWD attempt: "No target responded to the debug port": the three
+  SWD wires to the target weren't connected yet.
+
+### Debug probe wiring (debugprobe firmware on a Pico)
+- Probe GP2 → target SWCLK, probe GP3 → target SWDIO, GND → GND (the middle
+  SWD pad). Power the target from its own USB, *or* probe VSYS (pin 39) →
+  target VSYS (on clones, not both unless the VBUS–VSYS diode is confirmed).
+- Optional UART: probe GP4 (TX) → target GP1, probe GP5 (RX) → target GP0
+  (shows up as /dev/ttyACM0).
+- **F0 result:** `cargo run` on the Pi flashes and streams logs; the clone's
+  LED is on **GP25** (same as the official Pico).
+
+### F1: ADS1115 over I2C
+- Wiring now: Pico **GP4 (pin 6) → SDA, GP5 (pin 7) → SCL** (I2C0),
+  3V3(OUT) (pin 36) → VDD, GND → GND, ADDR → GND (0x48). No bench supply is
+  needed for this; the board is powered from the Pico.
+- Test firmware in `firmware/src/main.rs` (written by Claude at the user's
+  request): (0) idle-line check, (1) I2C scan 0x08–0x77 with a 1-byte read,
+  (2) Config register read vs. reset value 0x8583, (3) genuine check: write
+  0x4283 (AIN0 vs GND, PGA ±4.096 V, continuous, 128 SPS, comparator off),
+  OR together the low nibble of 64 samples, (4) loop: AIN0 raw + mV once a
+  second (mV = raw / 8, since 1 LSB = 125 µV), LED toggle as heartbeat.
+- **Debugging path:**
+  1. GP14/GP15 at first (those are valid I2C1 pins, so that was fine), then
+     moved to GP4/GP5 to match the code. Still every address NACKed.
+  2. Bug in Claude's first version: with zero successful reads the genuine
+     check claimed "likely ADS1015". Fixed: it now says "skipped".
+  3. Added the idle-line check: read SDA/SCL as inputs with the Pico's
+     ~50k **pull-downs** on (a floating pin could read high with no pull).
+     Both read high → the board's own pull-ups (and so VDD) reach the pins.
+     That ruled out wrong pins and no power, but cannot detect a swap.
+  4. **Cause: SDA and SCL were swapped.** After fixing: device at 0x48.
+- **Results:** scan finds 0x48; Config read back 0x4283 (the value an
+  earlier run wrote: the ADS1115 keeps its config until power is removed;
+  `cargo run` resets only the Pico; power-cycle to see 0x8583); low 4 bits
+  vary (0b1111) → **genuine ADS1115** (this one board; 7 more to check).
+- Two-point check: AIN0 on GND → 0 / −1 counts (normal; single-ended can
+  read slightly negative). AIN0 on 3V3 → 26537 counts = 3317.1 mV; meter
+  3.316 V (0.03% apart, inside the 0.15% max gain error). Scaling confirmed.
+  Note: it read exactly 26537 for 13 s; watch for a stale-register pattern
+  if a changing source ever shows identical values.
+
+### F2 start: divider on the bench (no potentiometer at work)
+- Built the 680k (top) / 330k (bottom) divider on a breadboard, fed from the
+  bench supply. 680k in series limits current into the input protection
+  diodes to µA even at 15–20 V, so this is safe for the ADS1115.
+- **Mistake 1: meter in series.** The meter was placed in the current path
+  (supply + → meter → resistors → supply −) and read 9.13 V at 10 V. The
+  meter's input resistance had become one leg of the divider:
+  10 × R_m / (R_m + 1.01 MΩ) = 9.13 → **R_meter ≈ 10.6 MΩ** (keep this
+  number). Rule: a voltmeter goes *across*, an ammeter goes *in series*.
+- **Then 3.5 V** at the node, too high (meter loading can only pull it down);
+  advised measuring the real supply voltage and each resistor's value. **Then
+  3.18 V**, vs. 3.20 V predicted with the meter loading the node
+  (330k ∥ 10.6M ≈ 320k → ratio 0.320). The cause of the 3.5 V reading was
+  not recorded.
+- **Sweep into AIN0** (meter on the supply terminals, ~10/2/1/2/5 V; meter
+  values not written down): ~3130, ~635, ~353, ~675, ~1580–1610 mV.
+  Against the ideal ratio 0.3267 and *assumed round supply settings*:
+  −4.2% at 10 V, +8% at 1 V, and the two 2 V runs disagree, so it looks like
+  a ~−5% gain error (expected: ~222 kΩ source impedance into the ADS1115's
+  switched-cap input) plus an apparent offset, most likely just the supply
+  not sitting at round numbers. **Deferred**; not blocking, because
+  thresholds come from baseline runs on the same hardware (a steady gain
+  error cancels; repeatability matters more, and it is good: a few mV).
+- Reading at 5 V drifted 1611 → 1580 mV over ~30 s (supply settling?).
+
+### Open questions / deferred
+- **Divider sweep, properly:** record meter V and settled firmware mV per
+  step; compute measured ÷ (V_supply × ratio from *measured* resistances).
+  Constant ratio → input loading; varying → offset/ground path. Then the
+  experiment: PGA ±6.144 V (bits 11:9 = 000, LSB 187.5 µV) and see if the
+  error shrinks as the datasheet's input impedances predict. Feeds open
+  problem 1 (buffer vs. cap).
+- **15 V overload (open problem 2) must be solved before a real CT goes on
+  an ADS1115:** 15 V through the divider ≈ 4.9 V at AIN0, above VDD + 0.3 V.
+- Genuine check for the other 7 ADS1115 boards.
+- Integer math: keep values in counts or µV/mA integers and divide last
+  (no FPU on the RP2040); `raw / 8` truncates 0.125 mV.
+- Second-Pico binary strategy; pin plan for two I2C buses (GP4/5 on I2C0
+  now; GP14/15 were I2C1).
+- Still open from earlier: Step C review questions, Pico ↔ Pi message lists,
+  cycle-count source of truth, stale "Timeline → Order" in CLAUDE.md.
+
+### Files changed
+- New: `.gitignore`, `.gitattributes`, `firmware/` (`Cargo.toml`,
+  `Cargo.lock`, `rust-toolchain.toml`, `.cargo/config.toml`, `memory.x`,
+  `build.rs`, `src/main.rs`): committed by the user as 3c4b6de "Added
+  firmware/." (includes `Cargo.lock`, excludes `target/`).
+- `~/.bashrc` (outside the repo): `~/.cargo/bin` on PATH.
+- `CLAUDE.md`: status block and checklist.
+- Study note: `99 - WORKBENCH/Motor Test Stand/Motor Test Stand Session 02 -
+  Rust Embassy Setup and ADS1115 Bring-Up.md`.
+- Reference note (at the user's request, placed directly in a topic folder):
+  `09 - Electronics/01 - Microcontrollers & SBCs/Raspberry Pi Pico
+  Programming with Rust and Embassy.md` (general Pico + Rust/Embassy guide
+  with a full environment-setup section, troubleshooting table, quiz).
+
+### Next steps
+1. 3c4b6de is pushed. On the work laptop: pull, and install probe-rs if
+   flashing from it. Commit this journal/CLAUDE.md update.
+2. F3: GPIO → amplifier board → SSR input LED, timed on/off. First measure
+   the amplifier input current at 3.3 V (open problem 3); the bench supply
+   can stand in for the 24 V board supply.
+3. Divider sweep with recorded meter values; PGA ±6.144 V experiment.
+4. Design the 15 V overload clamp before any real CT is connected.
+5. Genuine-check the remaining ADS1115 boards.

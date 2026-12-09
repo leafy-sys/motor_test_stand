@@ -36,13 +36,18 @@ answers. I'll ask explicitly if I want the full answer.
 
 ## Current status
 _Replace this block each session; don't append to it._
-- HMI M1 done (2026-12-05): Go server in `hmi/` with own mux, embedded
-  `html/template` page, embedded static files, self-hosted htmx 2.0.11,
-  working `hx-get` round trip. Neovim format-on-save fixed (conform.nvim).
-- Next: answer the Step C review questions; draft the Pico ↔ Pi message
-  lists; then M2 data-model structs for review.
-- Templates use `.html` (HTML LSP attaches); watch for the HTML formatter
-  mangling `{{ range }}` blocks.
+- Focus switched to firmware (2026-12-09); HMI card grid is good enough
+  for now. Firmware lives in `firmware/` (run cargo from there). Rust 1.100
+  pinned, embassy-rp 0.10, probe-rs 0.32 on the Pi; the Pi builds and
+  flashes over the debug probe. Committed in 3c4b6de.
+- F0 done (blinky + defmt over RTT, LED on GP25). F1 done for one board:
+  ADS1115 at 0x48 on I2C0 (GP4 SDA, GP5 SCL), genuine 16-bit, 3V3 reads
+  within 0.03% of the meter. Divider (680k/330k) reads from a bench supply,
+  ~5% low (likely input loading); proper sweep deferred.
+- Next: F3 (GPIO → amplifier → SSR LED; measure amplifier input current at
+  3.3 V first). Before any real CT: 15 V overload clamp.
+- Claude runs on the Pi at work and the Arch desktop at home, never on the
+  Windows work laptop (only Gemini is approved there).
 
 ## Goal
 Retrofit an existing test stand to run automated, side-loaded start/stop
@@ -165,6 +170,9 @@ checkpoint for the other department, not a hard demo.
 - [x] Confirm HTML LSP attaches to the Go template file extension
       (chose `.html`)
 - [ ] Learn tmux basics (when SSH work on the Pi starts)
+- [x] Rust/Embassy/probe-rs toolchain on the Pi 5 (pinned toolchain,
+      `.gitignore`, `.gitattributes`, `~/.cargo/bin` on PATH)
+- [ ] probe-rs on the work laptop (if flashing from there)
 
 ### HMI baseline (Go + HTMX, simulated stand)
 - [x] M1 Skeleton: go mod init, net/http + html/template, one page; embed.FS
@@ -196,17 +204,22 @@ checkpoint for the other department, not a hard demo.
 - [ ] Amplifier boards at 3.3 V and 3.0 V: input current, reliable SSR
       switching; fallback NPN/ULN2803 + base resistor sizing if not
 - [ ] RP2040 GPIO drive strength and total IOVDD current budget
-- [ ] ADS1115 genuine? (low 4 bits not always 0)
+- [ ] ADS1115 genuine? (low 4 bits not always 0): 1 of 8 boards checked,
+      genuine; firmware check is in `firmware/src/main.rs`
 - [ ] Confirm what the third CT per station measures
 - [ ] Choose CT range jumper (5.4 A running + inrush)
 
 ### Analog front end
 - [ ] ADC input impedance: op-amp buffer vs. cap on ADC input; pick cap value
-      (RC time constant vs. 100 ms sensor response)
+      (RC time constant vs. 100 ms sensor response). First: redo the divider
+      sweep with recorded meter values; try PGA ±6.144 V
 - [ ] 15 V overload protection: clamping for an ADS1115 at 3.3 V
 
 ### Pico firmware (Rust, Embassy)
-- [ ] One ADS1115 reading one sensor through the divider (defmt output)
+- [x] F0: blinky + defmt over RTT via probe-rs (`cargo run`)
+- [ ] One ADS1115 reading one sensor through the divider (defmt output):
+      done with a bench supply standing in for the sensor; real CT waits
+      for the 15 V overload clamp
 - [ ] GPIO → amplifier → SSR, timed on/off cycle
 - [ ] Thresholds, trip logic, cycle counting
 - [ ] Fault table: commanded on/off × main current × start current × time
