@@ -1,0 +1,17 @@
+# Cargo reads this when run from firmware/ (it searches the current folder
+# and its parents, never subfolders). Always run cargo from firmware/.
+
+[build]
+# Build for the RP2040's Cortex-M0+ by default, so plain `cargo build`
+# works without `--target`.
+target = "thumbv6m-none-eabi"
+
+[target.'cfg(all(target_arch = "arm", target_os = "none"))']
+# `cargo run` flashes over SWD with the debug probe, resets the chip, and
+# prints defmt logs from RTT. Same command on Linux and Windows.
+runner = "probe-rs run --chip RP2040"
+
+[env]
+# Compile-time defmt log filter: trace < debug < info < warn < error.
+# Messages below this level are removed from the binary entirely.
+DEFMT_LOG = "debug"

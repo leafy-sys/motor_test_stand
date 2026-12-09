@@ -1,0 +1,11 @@
+# Rust build output (firmware/target/). Can be hundreds of MB; always rebuilt.
+target/
+
+# Go build output: `go build` in hmi/ names the binary after the folder.
+# Add cross-compiled names here too if you give them one (e.g. hmi-arm64).
+/hmi/hmi
+/hmi/hmi.exe
+
+# Editor swap/backup files
+*.swp
+*~

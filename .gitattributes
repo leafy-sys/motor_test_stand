@@ -1,0 +1,4 @@
+# Store text files with LF line endings and check them out as LF on every
+# machine, Windows included, so files edited on the work laptop don't flip to
+# CRLF (whole-file diffs, broken shell scripts).
+* text=auto eol=lf

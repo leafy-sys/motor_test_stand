@@ -1,0 +1,11 @@
+# Read by rustup whenever cargo/rustc runs in this folder (or below).
+# Every machine (Pi 5, Arch desktop, work laptop) gets the same compiler
+# and the RP2040 target installed automatically on first build.
+[toolchain]
+# Pinned to a minor version so a new stable release can't change the
+# build under us. Bump deliberately, on purpose, in its own commit.
+channel = "1.100"
+# Cortex-M0+ (RP2040), no hardware floating point.
+targets = ["thumbv6m-none-eabi"]
+# rust-analyzer comes from Mason in Neovim, so it isn't listed here.
+components = ["rustfmt", "clippy"]
