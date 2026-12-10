@@ -13,26 +13,62 @@ answers. I'll ask explicitly if I want the full answer.
   `JOURNAL.md` (newest last) covering what was done, decisions made and why,
   open questions, and the next steps. Also update the "Current status" block
   below and tick off finished items in the task checklist.
-- **Also at the end of every session:** write a study note for my Obsidian
-  vault at `/home/robert/Documents/Vaults/Engineering/`. JOURNAL.md is the
-  project history; this note is for me to come back to and study.
-  - Read the vault's own `CLAUDE.md` first and follow its conventions:
-    frontmatter `tags` + `date` (MM-DD-YYYY), wikilinks only (no `.md`
-    links), Title Case file names, callouts it lists.
-  - Location: `99 - WORKBENCH/Motor Test Stand/` (create it if missing).
-    File name: `Motor Test Stand Session NN - <Main Topic>.md`, where NN
-    continues the numbering already in that folder (01, 02, ...).
+- **Also at the end of every session:** write a session note for my Obsidian
+  vault at `/home/robert/Documents/Vaults/Engineering/`, and propose concept
+  and guide notes for the terms and ideas the session covered. JOURNAL.md is
+  the project history; the vault notes are for me to come back to and study.
+  Read the vault's own `CLAUDE.md` first and follow its conventions.
+
+  **Session note**
+  - Location: each session gets its own folder, and the session note is
+    that folder's folder note (same name as the folder):
+    `99 - WORKBENCH/Motor Test Stand/Motor Test Stand Session NN - <Main Topic>/Motor Test Stand Session NN - <Main Topic>.md`.
+    NN continues the numbering already in `Motor Test Stand/`.
   - Tags: `notes`, `Motor_Test_Stand`, plus subject tags for what was
-    covered (e.g. `Go`, `Neovim`, `Rust`, `Electronics`).
+    covered (e.g. `Go`, `Rust`, `Electronics`).
   - Content: explain concepts and the *why*, not only what was done. For
     each topic: the concept, the problem or error that came up, how it was
     solved, the commands/config involved, and pitfalls. Include the
-    decisions made and their reasons, then a "Review Questions" section I
-    can quiz myself with (answers hidden in a collapsed callout).
-  - Link to `[[Motor Test Stand Rework]]` and other related notes that
-    exist in the vault (e.g. `[[Learning Go]]`).
-  - Only create the new note. Don't edit or move existing vault notes, and
-    don't commit or push in the vault.
+    decisions made and their reasons, then a "Review Questions" section
+    (answers hidden in a collapsed callout).
+  - End with a "Concepts & Guides" section listing every concept or guide
+    note this session created, filled in, or linked to.
+  - Link to `[[Motor Test Stand Rework]]`, the previous session note, and
+    other related notes that exist in the vault.
+
+  **Concept and guide notes: propose first, create after sign-off**
+  1. Pick the terms and ideas worth their own note: things useful to
+     understand outside this project and worth studying or quizzing on
+     (e.g. SWD, RTT, RP2040). Use judgment; formatting such as bold text
+     is not the test.
+  2. Check the vault for an existing note on each one (search by name and
+     abbreviation, including `99 - WORKBENCH/0-Wiki Staging Area`).
+  3. Show me a table: proposed note name | type (concept / tool / guide) |
+     action (create / fill in / link only) | destination.
+     - **Create:** no note exists. Goes in this session's folder.
+     - **Fill in:** a note exists but is still an unfilled template (only
+       placeholder text, nothing I wrote). Write it in place; don't move it.
+     - **Link only:** a note exists with real content. Don't edit it. If it
+       is missing something useful, say so and I decide.
+  4. Wait for my sign-off. I may strike, rename, or add rows.
+  5. After sign-off, write the notes in full (useful on their own when I
+     click through), then turn the first mention of each term in the
+     session note into a wikilink.
+
+  **Writing the notes**
+  - Concept and tool notes: Linux Concept Template layout, adapted to the
+    topic (see the vault CLAUDE.md). Guides: Linux Essentials Guide
+    Template (how-tos) or Troubleshooting Runbook Template (debugging).
+  - Check facts and specs against datasheets or official docs; cite them
+    in Source. If something can't be confirmed, say so in the note
+    instead of guessing.
+  - Source links back to the session note where the term came up.
+
+  **Limits**
+  - Don't edit, move, or rename any other existing vault note without
+    asking. The only exception is filling in an unfilled template note
+    after sign-off.
+  - Don't commit or push in the vault.
 
 ## Current status
 _Replace this block each session; don't append to it._
