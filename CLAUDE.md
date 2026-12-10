@@ -36,16 +36,22 @@ answers. I'll ask explicitly if I want the full answer.
 
 ## Current status
 _Replace this block each session; don't append to it._
-- Focus switched to firmware (2026-12-09); HMI card grid is good enough
-  for now. Firmware lives in `firmware/` (run cargo from there). Rust 1.100
-  pinned, embassy-rp 0.10, probe-rs 0.32 on the Pi; the Pi builds and
-  flashes over the debug probe. Committed in 3c4b6de.
-- F0 done (blinky + defmt over RTT, LED on GP25). F1 done for one board:
-  ADS1115 at 0x48 on I2C0 (GP4 SDA, GP5 SCL), genuine 16-bit, 3V3 reads
-  within 0.03% of the meter. Divider (680k/330k) reads from a bench supply,
-  ~5% low (likely input loading); proper sweep deferred.
-- Next: F3 (GPIO → amplifier → SSR LED; measure amplifier input current at
-  3.3 V first). Before any real CT: 15 V overload clamp.
+- 2026-12-10: first Pico → Go link works (tested on the Pi). Firmware sends
+  `seq=N raw=N mv=N` once a second over USB CDC (embassy-usb 0.6; serial
+  number = flash unique ID, so each board has its own /dev/serial/by-id
+  name). Go `hmi/pico.go` reads it with go.bug.st/serial (auto-reconnect);
+  `/reading` shows it on card 1. Run: `go run . -port /dev/serial/by-id/...`.
+  Not committed yet.
+- Firmware lives in `firmware/` (run cargo from there). Rust 1.100 pinned,
+  embassy-rp 0.10, probe-rs 0.32 on the Pi; the Pi builds and flashes over
+  the debug probe (3 wires, no power from it). ADS1115 at 0x48 on I2C0
+  (GP4 SDA, GP5 SCL), genuine 16-bit; divider reads ~5% low (deferred).
+- Planned hardware: one DIN-rail unit per Pico (Pico + 3 ADS1115 + 12
+  divider channels + terminals), printed tray + screw-on lid, CT terminals
+  top edge, outputs/USB bottom. Prototype on perfboard, then a KiCad PCB.
+- Next: extend the link (parse to a struct, seq gaps, a command down),
+  cabinet survey, F3 (amplifier at 3.3 V → SSR LED). Before any real CT:
+  15 V overload clamp.
 - Claude runs on the Pi at work and the Arch desktop at home, never on the
   Windows work laptop (only Gemini is approved there).
 
@@ -194,9 +200,12 @@ checkpoint for the other department, not a hard demo.
 ### After the HMI baseline
 - [ ] SQLite (modernc.org/sqlite, WAL, batched writes): cycle counts, faults,
       per-cycle steady-state current
+- [x] First Pico → Pi link: one text line/s over USB CDC, shown in the
+      HMI (`hmi/pico.go`, `/reading`)
 - [ ] Serial protocol: framing choice (newline JSON vs. COBS + postcard),
       message rates for display vs. logging
-- [ ] Stable Pico device names (/dev/serial/by-id or udev rule)
+- [x] Stable Pico device names: /dev/serial/by-id, USB serial number =
+      flash unique ID (map serial → station group still to decide)
 - [ ] On-time hour counter (nice-to-have)
 
 ### Hardware checks (bench, no mains)
@@ -230,6 +239,10 @@ checkpoint for the other department, not a hard demo.
 - [ ] Second Pico (stations 7–12)
 
 ### Stand integration
+- [ ] Cabinet survey: SSR/CT terminals, existing wiring, 24 V supply, CT
+      wire gauge, space (rail-to-door depth, rail length, duct spacing)
+- [ ] Front-end unit (one per Pico): perfboard prototype, terminal blocks
+      ordered, then KiCad PCB + printed DIN tray/lid
 - [ ] Full pinout/wiring table (printed)
 - [ ] Decide indicator lights (HMI-only, LEDs, GPIO expander, more outputs)
 - [ ] Wire first station into the stand (~Dec 14 checkpoint)

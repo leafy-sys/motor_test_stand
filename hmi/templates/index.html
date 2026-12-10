@@ -34,6 +34,8 @@
           <div class="card-content">
             <button hx-get="/time" hx-target="#clock-1">Get time</button>
             <div id="clock-1"></div>
+            <!-- Pico link: fetch /reading on page load, then every second -->
+            <div hx-get="/reading" hx-trigger="load, every 1s">Pico: ...</div>
           </div>
         </article>
 

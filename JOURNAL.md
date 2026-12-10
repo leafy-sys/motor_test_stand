@@ -442,3 +442,161 @@ to the embassy-rp v0.10.0 release examples)
 3. Divider sweep with recorded meter values; PGA ±6.144 V experiment.
 4. Design the 15 V overload clamp before any real CT is connected.
 5. Genuine-check the remaining ADS1115 boards.
+
+## 2026-12-10: First Pico → Go HMI link over USB serial; wiring-diagram tools; enclosure and front-end board plan
+
+### Summary
+Got the first end-to-end link working: the Pico reads AIN0, sends one text
+line per second over USB serial (CDC ACM), and the Go HMI reads it in a
+background goroutine and shows it on card 1 via HTMX polling. Tested on the
+Pi with the real Pico. The rest of the session was planning: tools for
+wiring diagrams, how to approach the cabinet wiring, and the enclosure and
+carrier board for each Pico + 3 ADS1115 unit. Session run from the Pi at
+work. The user asked for the Go and Rust code to be written this time
+(to study and extend), not only hints.
+
+### Wiring diagrams: tool choice
+- Asked about Fritzing, then Lucidchart/Excalidraw. Conclusion: the tool
+  matters less than the method. **Paper at the cabinet, Excalidraw for a
+  clean copy** (Obsidian plugin; can live in the vault or repo), and a
+  **wiring table (Markdown/CSV in the repo)** as the thing you actually wire
+  from and match against firmware pin numbers.
+- Fritzing: only good for the breadboard view; most parts (CTs, SSRs, DIN
+  amp boards) aren't in its library. QElectroTech for panel-style drawings
+  and KiCad for real schematics, later if needed.
+- **The AC side is already wired** (SSRs and CTs are in the cabinet), so
+  the job is only the low-voltage interface: per station, one SSR control
+  pair (3+/4−) and 2–3 CT output pairs. Next step there is a **cabinet
+  survey**: for each SSR/CT, what is it wired to now (old controller?), wire
+  labels, terminal blocks, an existing 24 V supply, what CT2/CT3 measure.
+  Open question raised: should the 24 V supply's − be tied to Pico GND?
+  (Think about what the opto is for.)
+
+### Pico ↔ Go link (code written by Claude at the user's request)
+**Go (`hmi/`):**
+- New `hmi/pico.go`: `picoLink` type. `run()` loops forever: open port →
+  `bufio.Scanner` reads `\n` lines → store latest → on error, wait 2 s and
+  reopen. So a reset, reflash or unplug recovers without restarting the
+  server. Fields guarded by a `sync.Mutex`; `latest()` returns copies.
+  Chose the **mutex** for now (the M3 "mutex vs. single-owner goroutine"
+  question came up early).
+- `main.go`: `-port` flag (empty = no Pico, so the work laptop still runs
+  the UI), `server.pico` field, `GET /reading` returns a fragment with four
+  states: not connected / connected, no data yet / stale (> 3 s) / latest
+  line. The line is HTML-escaped because it comes from a device.
+- `index.html`: card 1 has `hx-get="/reading" hx-trigger="load, every 1s"`.
+- Dependency: **`go.bug.st/serial` v1.8.0.** Chosen over `x/sys/unix`
+  termios because that one is Linux-only and wouldn't build on the Windows
+  work laptop. The library puts the tty in raw mode (no echo, no line
+  buffering).
+- Tested first with a fake port pair from `socat` (all four states,
+  escaping, reconnect loop), then with the real Pico.
+
+**Firmware (`firmware/src/main.rs`, `Cargo.toml`):**
+- Added `embassy-usb` **0.6.0** (not the latest 0.7.0: 0.7 needs
+  embassy-usb-driver 0.3, embassy-rp 0.10 provides 0.2), `embassy-sync`
+  0.8, `embassy-futures` 0.1.2, `heapless` 0.9.
+- `bind_interrupts!` for `USBCTRL_IRQ`. USB IDs: **0x1209/0x0001**, a
+  pid.codes *test* PID (fine internally, not for a product).
+- **USB serial number = the flash chip's 64-bit unique ID in hex**, read
+  with `Flash::blocking_unique_id`. Each board gets its own
+  `/dev/serial/by-id/` name from the same binary. This board:
+  `usb-Motor_Test_Stand_Station_Controller_50444672B094671C-if00`.
+- Structure: `join3(usb.run(), adc_loop, serial_writer)` in `main`, one
+  task, no `static`s needed (buffers are locals; `main` never returns).
+- ADC loop → writer through an `embassy_sync::Signal` (holds only the
+  latest value; `signal()` overwrites). **The ADC loop never waits on USB**;
+  when nobody listens, readings are dropped, not queued. This matters later
+  when the same loop runs cycles and trips.
+- Line format: `seq=N raw=N mv=N\n`. `seq` counts successful reads and
+  keeps counting while the port is closed, so the Pi can spot gaps.
+  `latest.reset()` on connect so the first line is fresh.
+- Lines kept < 64 bytes (one USB full-speed packet; exactly 64 would need a
+  zero-length packet).
+- Known caveat: I2C reads are blocking, so the USB stack pauses ~0.5 ms per
+  read. Fine at 1 Hz; revisit at 6 channels × fast.
+
+**Bug found and fixed (worth remembering):** `CdcAcmClass::wait_connection()`
+waits until the host has *configured* the USB device, **not** until a
+program opens the port. With nothing reading, the log said "opened /
+closed" every second. Fix: `split_with_control()` → wait for **DTR**
+(`control.control_changed().await` until `tx.dtr()`), which Linux sets when
+a program opens the tty and clears on close.
+
+**Test results (Pi, real Pico, AIN0 floating ≈ 45–52 mV):** `cat` on the
+by-id path showed lines; closing and reopening skipped seq 14–16 as
+expected, ADC loop kept its 1 s pace throughout. HMI `/reading` showed
+`seq=34 … mv=50` → `seq=37`, one per second.
+
+### Hardware notes
+- Debug probe connects to the target with 3 wires only (SWCLK, GND,
+  SWDIO): no power from the probe; target powered by its own USB-C from the
+  Pi. Keep the probe connected: it flashes and carries defmt (RTT).
+- `/dev/ttyACM0` on the Pi is the **probe's UART**, not the target. Use
+  by-id paths.
+- Before the USB firmware, the target didn't enumerate at all (expected:
+  no USB stack = the cable only powers it). Suggested BOOTSEL check
+  (`2e8a:0003`) to rule out a charge-only cable.
+
+### Enclosure and front-end board decisions
+- **One unit per Pico:** Pico + 3 ADS1115 + 12 divider channels (later
+  clamps/caps) + terminals in **one DIN-rail case**, built twice. Same
+  reasoning as the two-Pico split (fault isolation, one spare unit). Keeps
+  I2C on one board; only CT wires, USB and GPIO outputs leave the box.
+  Amplifier boards stay on their own DIN mounts outside.
+- **Rough size:** 90 × 150 mm board; case ~160 mm along the rail × 90–100
+  mm × 50–60 mm deep. The **terminals set the size** (24 CT terminals ≈
+  122 mm at 5.08 mm). To verify in the cabinet: rail-to-door depth, free
+  rail length (×2), gap between wire ducts.
+- **Case:** tray + screw-on lid (heat-set inserts), PETG or ASA (not PLA:
+  SSRs heat the cabinet), low-voltage section only. Terminals, USB, SWD
+  header and LEDs reachable with the lid on: likely the **stepped design**
+  (lid covers the middle; terminal rows on open shelves at the edges, wire
+  entry facing the walls). Size the case to the board, not the other way.
+- **Terminal layout:** CT inputs on the **top** edge, outputs + USB on the
+  **bottom** (signal flows one way; analog away from switching outputs;
+  matches ducts above/below). Each station's terminals grouped and in
+  order, matching the wiring table.
+- **Board:** CT wires land on terminal blocks on the carrier board, then
+  divider → ADS1115 AIN; ADS modules connect by soldered wires/headers.
+  Plan: **prototype on perfboard/stripboard** (user has plenty of
+  perfboard), then a **custom KiCad PCB** once the clamp and cap are
+  settled. Design the final case around the PCB.
+- **Terminal blocks:** final units: 5.08 mm pluggable (Phoenix MSTB/MSTBA
+  style or KF2EDG) from Digi-Key/Mouser (maybe on a work account). Watch
+  pin size vs. perfboard holes (~1.0 mm); 3.5 mm pitch doesn't fit the
+  0.1" grid. Candidate looked at: a 46-pc 2.54 mm mini screw terminal kit
+  (26–18 AWG, 150 V/6 A): **OK for the bench prototype, not for the
+  stand** (tiny screws, 18 AWG optimistic, fixed).
+
+### Open questions
+- How does the Pi know which unit is stations 1–6 vs 7–12? Pi-side config
+  mapping by-id serial → group, or a strap/jumper GPIO read at boot that
+  the Pico reports (identity stays with the board wiring when swapping in
+  the spare).
+- CT wire gauge in the cabinet (decides terminal size).
+- Where the Picos sit in the cabinet and the longest CT run (keep I2C
+  short; the 0–10 V CT signal makes the long run, twisted/shielded).
+- Everything from earlier still open: 15 V clamp, divider sweep, message
+  lists, cycle-count source of truth, amplifier at 3.3 V.
+
+### Files changed
+- New: `hmi/pico.go`, `hmi/go.sum`.
+- Modified: `hmi/main.go`, `hmi/go.mod`, `hmi/templates/index.html`,
+  `firmware/Cargo.toml`, `firmware/Cargo.lock`, `firmware/src/main.rs`.
+- `CLAUDE.md`: status block and checklist.
+- Study note: `99 - WORKBENCH/Motor Test Stand/Motor Test Stand Session 03 -
+  Pico to Go USB Serial Link and Enclosure Planning.md`.
+- Not committed yet (the user commits).
+
+### Next steps
+1. Commit and push this work.
+2. Extend the link yourself: parse the line into a Go struct; flag `seq`
+   gaps; then a first command down (`_rx` in firmware, `port.Write` in Go;
+   decide which goroutine owns writes).
+3. Cabinet survey (SSR/CT terminals, existing wiring, 24 V supply, CT
+   wire gauge, space: rail-to-door depth, rail length, duct spacing).
+4. F3: GPIO → amplifier → SSR LED; measure amplifier input current at
+   3.3 V first.
+5. Order terminal blocks; prototype a few front-end channels on
+   stripboard/perfboard together with the 15 V clamp design.
