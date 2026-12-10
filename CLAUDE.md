@@ -169,7 +169,6 @@ checkpoint for the other department, not a hard demo.
 - [x] Confirm format-on-save in Neovim runs goimports (organizes imports)
 - [x] Confirm HTML LSP attaches to the Go template file extension
       (chose `.html`)
-- [ ] Learn tmux basics (when SSH work on the Pi starts)
 - [x] Rust/Embassy/probe-rs toolchain on the Pi 5 (pinned toolchain,
       `.gitignore`, `.gitattributes`, `~/.cargo/bin` on PATH)
 - [ ] probe-rs on the work laptop (if flashing from there)
@@ -233,5 +232,5 @@ checkpoint for the other department, not a hard demo.
 ### Stand integration
 - [ ] Full pinout/wiring table (printed)
 - [ ] Decide indicator lights (HMI-only, LEDs, GPIO expander, more outputs)
-- [ ] Wire first station into the stand (~Dec 12 checkpoint)
+- [ ] Wire first station into the stand (~Dec 14 checkpoint)
 - [ ] Baseline runs per motor model → thresholds (mean ± kσ)
