@@ -600,3 +600,151 @@ expected, ADC loop kept its 1 s pace throughout. HMI `/reading` showed
    3.3 V first.
 5. Order terminal blocks; prototype a few front-end channels on
    stripboard/perfboard together with the 15 V clamp design.
+
+## 2026-12-11: Front-end case first draft, cabinet photos, analog front-end circuit, one vs. two Picos
+
+### Summary
+Short session at work (no code). Reviewed photos of the first printed
+front-end case (PETG) and of the test-stand cabinet. Settled the per-channel
+analog front-end circuit (divider ≈ 0.2 → RC filter → op-amp follower →
+ADS1115), confirmed the 90 × 70 mm perfboard area is large enough, and
+discussed one Pico vs. two. Goal: case built and wired, ready to install by
+Monday 2026-12-14.
+
+### Case (first draft, PETG)
+- Portrait tray: BLONWINER breakout + Pico at the top, 3 ADS1115 modules in
+  a row below it, then a 90 × 70 mm perfboard area (3 small boards for now,
+  one solid board later). No standoff holes, DIN clip or lid yet.
+- **CT terminals moved to the left and right edges** of the perfboard area
+  (was: top edge). Reason: the bay in the cabinet has a wire duct on each
+  side and the rail is vertical, so side wire entry faces the ducts.
+  Consequence: the terminals need their own board strips (they sit outside
+  the 90 mm board) plus wire-entry slots in the tray walls and screwdriver
+  access with the lid on.
+- To do in the next draft: standoffs (ADS modules have corner holes, the
+  board, the breakout), DIN clip, SWD pad access (bottom end of the Pico),
+  USB-C access, output terminals for 12 channels, room for a driver stage
+  if the bench test calls for it.
+- Material: PETG is fine for the prototype (softens ~80 °C). Use ASA (user
+  also has ABS, PC-ABS) if the final unit sits directly above the SSR
+  heatsinks.
+
+### Cabinet findings (from photos)
+- Middle bay: vertical DIN rail between two wire ducts, SSRs (Crydom
+  CMRD4845-10 on heatsinks) at the bottom, ground bar and CTs on the right
+  panel. Roughly room for two portrait cases on that rail (to measure);
+  the left bay has a long rail too.
+- CT labels: STA5-CT14, STA5-CT15, STA6-CT17, so 3 CTs per station,
+  numbered consecutively. **One red 16 AWG wire appears to pass through both
+  CT14 and CT15.** Either a rewiring mistake (the stand was simplified
+  after the NI/LabVIEW hardware was removed) or deliberate dual ranging
+  (one CT jumpered low, one high). Check the jumper positions.
+- CT output terminals on CT14/15 look empty (old wiring removed?).
+- SSRs marked "ST1M" in marker; labels are probably unreliable (NI-era).
+  **Confirmed by the user: one SSR per station.**
+- 24 V supply: **NI PS-16**, 24–28 V adjustable, 10 A (to 60 °C) / 12 A (to
+  45 °C). A standard DIN-rail supply; works for the SSR inputs (4–32 V) and
+  the amplifier board VCC. Set it near 24 V, keep the PE connected, and do
+  not tie its 0 V to the Pico/ADC ground (the optocouplers isolate them).
+
+### Analog front end (per channel) — decided design
+```
+CT+ ──R1 820k──┬──── op-amp +in → follower → ADS1115 AINx
+               R2 200k  C 0.1 µF X7R
+CT− ───────────┴────────┴── GND (star point near the ADS)
+```
+- **Divider ≈ 0.2 (820k/200k)** instead of 680k/330k (0.327): total
+  1.02 MΩ (meets the sensor's 1 MΩ minimum load); 10 V → 1.96 V,
+  **15 V overload → 2.94 V, below the 3.3 V supply, so no clamp is
+  needed**, and inrush above 10 V stays readable. Read with PGA ±4.096 V
+  (≈0.64 mV of sensor output per count). Fault current is limited by R1:
+  24 V on a CT terminal → ~30 µA, far below the ADS1115/op-amp input current
+  ratings (my reading of the abs-max tables; to confirm in the datasheets).
+- **Filter cap 0.1 µF** at the divider midpoint: τ ≈ 161 kΩ × 0.1 µF ≈ 16 ms,
+  well under the sensor's 100 ms response. For SSR switching noise and 60 Hz
+  pickup on long runs.
+- **Op-amp follower, MCP6004** (quad, DIP-14, 3.3 V rail-to-rail, pA input
+  bias), one per ADS1115. This likely fixes the "reads ~5% low" error:
+  the ADS1115's switched-capacitor input looks like a few MΩ, and behind
+  222 kΩ that costs a few percent. A cap alone does not fix the *average*
+  loading current; a buffer does. Offset ≤ ~4.5 mV (≈23 mV at the sensor)
+  → calibrate. 0.1 µF decoupling per chip.
+- Minimal alternative: divider + cap only, calibrate the gain error out in
+  software (drifts with temperature and part spread).
+- **Correction to earlier notes:** the Session 02 vault note "Input
+  Impedance" says a cap on the ADC input could fix the loading error; the
+  "ADS1115" note says a clamp is required. Both superseded by the above.
+- **Footprint:** 90 × 70 mm ≈ 35 × 27 = ~945 holes. Three DIP-14 with
+  clearance ≈ 180 holes; ~63 holes left per channel vs. ~30 needed. Big
+  enough with ~2× margin, as long as the CT terminals are on separate
+  strips. Layout: op-amps in a row under the ADS modules, 6 channels per
+  side lining up with the terminals.
+- BOM per unit (12 ch): 12× 820k + 12× 200k 1% metal film, 12× 0.1 µF X7R
+  (filter) + 3× 0.1 µF (decoupling), 3× MCP6004-I/P (+ sockets), 24 CT
+  terminal positions.
+
+### For the Monday build (parts on hand)
+- No 820k/200k or MCP6004 on hand, and ordering over a weekend won't arrive
+  in time. Build with what's there, laid out so parts can be swapped later:
+  - **Ratio ≈ 0.2 from on-hand values:** R1 = 680k + 680k in series
+    (1.36 MΩ), R2 = 330k → ratio 0.195, total 1.69 MΩ (≥ 1 MΩ ✓); 15 V →
+    2.93 V. Needs 24× 680k + 12× 330k per unit: count what's on hand.
+    Source impedance is higher (266 kΩ), so without a buffer the loading
+    error is larger: calibrate.
+  - Or keep 680k/330k and put the CTs on the **50 A range** so the motor
+    (5.4 A running) never drives the sensor into overload.
+  - Leave DIP-14 sockets/footprints for the op-amps, wire-jumpered
+    follower positions until the chips arrive.
+- Outputs (amplifier at 3.3 V) are still untested, so Monday is realistically
+  "CT inputs installed and reading", not SSR control.
+
+### Architecture discussion: one Pico vs. two
+- If one CT per station is enough, **one Pico + 3 ADS1115 = 12 channels**
+  covers all 12 stations in one case. One line CT detects every fault in
+  the fault table by time window (inrush vs. running); a stuck centrifugal
+  switch shows up as running overcurrent. What's lost is the *diagnosis*
+  (which fault), not the detection. **Confirm with the spec owner.**
+- Catch with one Pico: 12 opto inputs at ~7–8 mA ≈ 90 mA, above the RP2040's
+  commonly cited ~50 mA total GPIO budget (confirm in the datasheet) → needs
+  a driver stage (ULN2803 / 74HCT at 5 V). Even 6 channels sit at the limit,
+  so a driver is probably needed either way. Per-station indicator lights
+  become HMI-only or an expander.
+- **User's conclusion (agreed):** the case doesn't depend on the decision.
+  Build one 12-channel unit now; add an identical second unit later if
+  needed. Plan output terminals for 12.
+- If there are two units: **split by station** (6 stations, both CTs and the
+  SSR on the same Pico), not by CT type, so each Pico can trip its own
+  stations without the Pi. One firmware image; a channel → (station, role)
+  and output map comes from config.
+- **No Pico-to-Pico watchdog.** A Pico can't act on the other's stations;
+  its own hardware watchdog resets it (SSRs off), loss of power/USB also
+  means SSRs off, the Pi watches both (the `seq` counter is the heartbeat),
+  and each Pico watches the Pi (comms timeout). Keeps the units
+  independent, no wire between cases. Bench check: confirm the output
+  stage is off when its input floats/is unpowered.
+
+### Open questions
+- Is line current alone acceptable (no start-winding CT)? Ask the spec owner.
+- Is the start winding brought out on its own lead at all? (Dryer-motor
+  centrifugal switches often have extra contacts for the heater: maybe what
+  the third CT was for.)
+- CT14/CT15 on one wire: mistake or dual range? Record jumper positions.
+- Free rail length; portrait vs. landscape; where unit 2 would go.
+- Driver stage location (on the board vs. next to the amplifier boards).
+- CT signal wire gauge (terminal size); which terminal blocks are on hand.
+
+### Files changed
+- `JOURNAL.md`, `CLAUDE.md` (status, checklist).
+- Vault: `99 - WORKBENCH/Motor Test Stand/Motor Test Stand Session 04 - Front-End Case and Analog Front-End Design/`.
+
+### Next steps (weekend, toward Monday install)
+1. Count on-hand 680k/330k; choose the on-hand ratio (680k+680k / 330k) or
+   the 50 A range plan.
+2. Lay out one channel on paper, then ×6 per side; leave op-amp sockets.
+3. Case rev 2: terminal strips + wall slots, standoffs, DIN clip, SWD/USB
+   access, 12 output terminals.
+4. Build and bench-test with the bench supply (0, 5, 10, 15 V in) before
+   installing; record readings vs. meter.
+5. Order: 820k/200k 1%, MCP6004-I/P, final terminal blocks.
+6. At the stand: CT jumper positions, trace the CT14/15 wire, measure rail
+   length, CT wire gauge.

@@ -72,22 +72,25 @@ answers. I'll ask explicitly if I want the full answer.
 
 ## Current status
 _Replace this block each session; don't append to it._
-- 2026-12-10: first Pico → Go link works (tested on the Pi). Firmware sends
-  `seq=N raw=N mv=N` once a second over USB CDC (embassy-usb 0.6; serial
-  number = flash unique ID, so each board has its own /dev/serial/by-id
-  name). Go `hmi/pico.go` reads it with go.bug.st/serial (auto-reconnect);
-  `/reading` shows it on card 1. Run: `go run . -port /dev/serial/by-id/...`.
-  Not committed yet.
-- Firmware lives in `firmware/` (run cargo from there). Rust 1.100 pinned,
-  embassy-rp 0.10, probe-rs 0.32 on the Pi; the Pi builds and flashes over
-  the debug probe (3 wires, no power from it). ADS1115 at 0x48 on I2C0
-  (GP4 SDA, GP5 SCL), genuine 16-bit; divider reads ~5% low (deferred).
-- Planned hardware: one DIN-rail unit per Pico (Pico + 3 ADS1115 + 12
-  divider channels + terminals), printed tray + screw-on lid, CT terminals
-  top edge, outputs/USB bottom. Prototype on perfboard, then a KiCad PCB.
-- Next: extend the link (parse to a struct, seq gaps, a command down),
-  cabinet survey, F3 (amplifier at 3.3 V → SSR LED). Before any real CT:
-  15 V overload clamp.
+- 2026-12-11 (short session, no code): first printed front-end case
+  (PETG, portrait: breakout + Pico, 3 ADS1115, 90×70 mm perfboard area).
+  CT terminals now on the **left/right edges** (ducts on both sides of the
+  bay, vertical rail). Goal: case built + wired, ready to install Mon 12-14.
+- Front-end circuit decided: divider ≈ 0.2 (820k/200k; 15 V → 2.94 V, no
+  clamp needed) → 0.1 µF to GND → MCP6004 follower (fixes the ~5% low
+  reading) → ADS1115, PGA ±4.096 V. Footprint fits with ~2× margin. For
+  Monday with parts on hand: 680k+680k / 330k (ratio 0.195), sockets for the
+  op-amps later, calibrate.
+- Leaning one Pico for all 12 stations if one line CT per station is enough
+  (confirm with spec owner); case is the same either way. Second unit, if
+  ever: split by station, no Pico-to-Pico watchdog (Pi watches both). Needs
+  a driver stage for the outputs (~90 mA for 12 opto inputs).
+- Pico → Go link works (`seq=N raw=N mv=N` over USB CDC, `hmi/pico.go`,
+  `/reading`). Firmware in `firmware/` (Rust 1.100, embassy-rp 0.10,
+  probe-rs 0.32 on the Pi, 3-wire probe). ADS1115 at 0x48 on I2C0 (GP4/GP5).
+- Cabinet: one SSR per station (confirmed); 3 CTs per station labelled
+  (STAn-CT…), one wire through CT14+CT15 (mistake or dual range?); 24 V =
+  NI PS-16 (24–28 V adj., 10 A), fine for SSRs/amplifiers.
 - Claude runs on the Pi at work and the Arch desktop at home, never on the
   Windows work laptop (only Gemini is approved there).
 
@@ -250,14 +253,19 @@ checkpoint for the other department, not a hard demo.
 - [ ] RP2040 GPIO drive strength and total IOVDD current budget
 - [ ] ADS1115 genuine? (low 4 bits not always 0): 1 of 8 boards checked,
       genuine; firmware check is in `firmware/src/main.rs`
-- [ ] Confirm what the third CT per station measures
+- [ ] Confirm what the third CT per station measures (one wire passes
+      through CT14+CT15: mistake or dual range? also: is one line CT per
+      station enough? ask spec owner)
 - [ ] Choose CT range jumper (5.4 A running + inrush)
 
 ### Analog front end
-- [ ] ADC input impedance: op-amp buffer vs. cap on ADC input; pick cap value
-      (RC time constant vs. 100 ms sensor response). First: redo the divider
-      sweep with recorded meter values; try PGA ±6.144 V
-- [ ] 15 V overload protection: clamping for an ADS1115 at 3.3 V
+- [x] ADC input impedance: decided op-amp follower (MCP6004) + 0.1 µF
+      filter (τ ≈ 16 ms), 2026-12-11. Still to verify on the bench.
+- [ ] Bench-verify the front end: sweep 0/5/10/15 V in with recorded
+      meter values, with and without the follower
+- [x] 15 V overload protection: solved by divider ≈ 0.2 (15 V → 2.94 V),
+      R1 limits fault current; no clamp (2026-12-11)
+- [ ] Order 820k/200k 1%, MCP6004-I/P, final terminal blocks
 
 ### Pico firmware (Rust, Embassy)
 - [x] F0: blinky + defmt over RTT via probe-rs (`cargo run`)
@@ -275,10 +283,14 @@ checkpoint for the other department, not a hard demo.
 - [ ] Second Pico (stations 7–12)
 
 ### Stand integration
-- [ ] Cabinet survey: SSR/CT terminals, existing wiring, 24 V supply, CT
+- [ ] Cabinet survey (partly done from photos 2026-12-11: 24 V supply,
+      one SSR/station, duct layout; still: rail length, CT wire gauge, CT
+      jumpers): SSR/CT terminals, existing wiring, 24 V supply, CT
       wire gauge, space (rail-to-door depth, rail length, duct spacing)
-- [ ] Front-end unit (one per Pico): perfboard prototype, terminal blocks
-      ordered, then KiCad PCB + printed DIN tray/lid
+- [ ] Front-end unit: perfboard prototype, terminal blocks
+      ordered, then KiCad PCB + printed DIN tray/lid (case draft 1 printed
+      2026-12-11; rev 2 needs terminal strips, standoffs, DIN clip, SWD/USB
+      access, 12 output terminals)
 - [ ] Full pinout/wiring table (printed)
 - [ ] Decide indicator lights (HMI-only, LEDs, GPIO expander, more outputs)
 - [ ] Wire first station into the stand (~Dec 14 checkpoint)
