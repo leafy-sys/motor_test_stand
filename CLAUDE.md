@@ -72,25 +72,23 @@ answers. I'll ask explicitly if I want the full answer.
 
 ## Current status
 _Replace this block each session; don't append to it._
-- 2026-12-11 (short session, no code): first printed front-end case
-  (PETG, portrait: breakout + Pico, 3 ADS1115, 90×70 mm perfboard area).
-  CT terminals now on the **left/right edges** (ducts on both sides of the
-  bay, vertical rail). Goal: case built + wired, ready to install Mon 12-14.
-- Front-end circuit decided: divider ≈ 0.2 (820k/200k; 15 V → 2.94 V, no
-  clamp needed) → 0.1 µF to GND → MCP6004 follower (fixes the ~5% low
-  reading) → ADS1115, PGA ±4.096 V. Footprint fits with ~2× margin. For
-  Monday with parts on hand: 680k+680k / 330k (ratio 0.195), sockets for the
-  op-amps later, calibrate.
-- Leaning one Pico for all 12 stations if one line CT per station is enough
-  (confirm with spec owner); case is the same either way. Second unit, if
-  ever: split by station, no Pico-to-Pico watchdog (Pi watches both). Needs
-  a driver stage for the outputs (~90 mA for 12 opto inputs).
+- 2026-12-15 (short session, no code): perfboard layout done for the CT
+  front end. On-hand divider 680k+680k / 330k (ratio 0.195), 0.1 µF,
+  **no clamp diodes** (15 V → 2.93 V; unpowered ADS → ~5 µA). One channel
+  = 4 rows (R1 flat on row 0, R2 + C upright, CT− on row 2 to a centre GND
+  bus); 6 channels per side, rows 0–3 left empty for MCP6004s later.
+  Diagrams: vault Session 05 folder.
+- **All 24 CTs are needed → back to 2 Picos, 6 stations each**, split by
+  station. Each Pico = 12 channels = 3 ADS1115 = one identical board/case.
+- CT terminals: **5.08 mm pitch**, 12 per side, 24 per box (48 total), plus
+  outputs/power still to count.
+- Open: same-chip vs. different-chip ADS for a station's two CTs; driver
+  stage (6 optos ≈ 45 mA); first channel not yet bench-tested.
 - Pico → Go link works (`seq=N raw=N mv=N` over USB CDC, `hmi/pico.go`,
   `/reading`). Firmware in `firmware/` (Rust 1.100, embassy-rp 0.10,
   probe-rs 0.32 on the Pi, 3-wire probe). ADS1115 at 0x48 on I2C0 (GP4/GP5).
-- Cabinet: one SSR per station (confirmed); 3 CTs per station labelled
-  (STAn-CT…), one wire through CT14+CT15 (mistake or dual range?); 24 V =
-  NI PS-16 (24–28 V adj., 10 A), fine for SSRs/amplifiers.
+- Cabinet: one SSR per station; 3 CTs per station labelled (STAn-CT…), one
+  wire through CT14+CT15 (mistake or dual range?); 24 V = NI PS-16.
 - Claude runs on the Pi at work and the Arch desktop at home, never on the
   Windows work laptop (only Gemini is approved there).
 
@@ -140,7 +138,8 @@ pneumatic and manually adjusted. NOT automated, out of scope.
   kit (0.1–10 µF), small 24 V/0.625 A supply for bench testing
 
 ## Architecture decisions
-- **2 Picos, 6 stations each.** Rationale: GPIO count (if using per-station
+- **2 Picos, 6 stations each** (reconfirmed 2026-12-15: all 24 CTs needed;
+  split by station, identical 12-channel boards). Rationale: GPIO count (if using per-station
   lights), GPIO current budget for driving opto inputs, fault isolation
   (a crash only stops 6 stations). NOT because one Pico lacks processing
   power: it doesn't.
@@ -254,8 +253,8 @@ checkpoint for the other department, not a hard demo.
 - [ ] ADS1115 genuine? (low 4 bits not always 0): 1 of 8 boards checked,
       genuine; firmware check is in `firmware/src/main.rs`
 - [ ] Confirm what the third CT per station measures (one wire passes
-      through CT14+CT15: mistake or dual range? also: is one line CT per
-      station enough? ask spec owner)
+      through CT14+CT15: mistake or dual range?). Answered 2026-12-15:
+      one line CT is not enough, 2 CTs per station (24 total) are needed
 - [ ] Choose CT range jumper (5.4 A running + inrush)
 
 ### Analog front end
@@ -265,7 +264,13 @@ checkpoint for the other department, not a hard demo.
       meter values, with and without the follower
 - [x] 15 V overload protection: solved by divider ≈ 0.2 (15 V → 2.94 V),
       R1 limits fault current; no clamp (2026-12-11)
-- [ ] Order 820k/200k 1%, MCP6004-I/P, final terminal blocks
+- [ ] Order 820k/200k 1%, MCP6004-I/P, final terminal blocks (5.08 mm
+      pitch, 48 CT positions + outputs/power + spares)
+- [x] Perfboard layout: one channel + full 12-channel board (2026-12-15,
+      diagrams in vault Session 05)
+- [ ] Solder board 1, bench-test one channel first (10 V → ~1.95 V)
+- [ ] Decide ADS mapping: a station's main/start CTs on the same or
+      different ADS chips
 
 ### Pico firmware (Rust, Embassy)
 - [x] F0: blinky + defmt over RTT via probe-rs (`cargo run`)

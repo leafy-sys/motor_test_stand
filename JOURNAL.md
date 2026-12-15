@@ -748,3 +748,91 @@ CT− ───────────┴────────┴── GND 
 5. Order: 820k/200k 1%, MCP6004-I/P, final terminal blocks.
 6. At the stand: CT jumper positions, trace the CT14/15 wire, measure rail
    length, CT wire gauge.
+
+## 2026-12-15: Perfboard layout for the CT front end, back to two Picos
+
+### Summary
+Short session, no code. Planned the perfboard build of the CT input
+dividers: confirmed no clamp diodes are needed, laid out one channel at
+hole level and then the full 12-channel board for one Pico case, picked
+the screw-terminal pitch, and went back to **two Picos** because all 24 CTs
+are needed. Diagrams (SVG) are in the Session 05 vault folder.
+
+### Diodes: not needed
+- On-hand divider R1 = 680k + 680k, R2 = 330k → ratio ≈ 0.195.
+- CT overload 15 V → 2.93 V at the ADS, below 3.3 V.
+- ADS unpowered while a CT outputs 10 V: V_th ≈ 1.95 V behind
+  R_th ≈ 266 kΩ → ~5 µA through the ADS1115's internal ESD diodes, vs.
+  ±10 mA abs max (confirmed: TI SBAS444E §5.1). The divider limits the
+  current, so the internal diodes are enough. The datasheet also warns that
+  overdriving one input can disturb conversions on the others; the 0.195
+  ratio keeps even 15 V inside the rails.
+
+### Op-amp sockets skipped for now
+When the MCP6004s arrive, only the midpoint → ADS wire changes (it goes to
+the follower's + input, and the follower output goes to the ADS). Rows 0–3
+at the top of the board are left empty for them.
+
+### Channel layout (4 rows per channel)
+- Row 0: CT+ → 680k (flat, 0.4") → 680k (flat) → solder bridge = midpoint
+  → insulated output wire to the ADS.
+- Row 2: CT− as bare tinned wire straight to the GND bus.
+- R2 330k and C 0.1 µF stand upright between rows 0 and 2.
+- Left channels: R1a cols 0–4, R1b 4–8, bridge 8–12, R2 col 9, C col 11.
+  Right side mirrored (cols 34→22). GND bus col 17. Channels on rows 4–26.
+- 5.08 mm terminals = 2 holes, so CT+/CT− (rows 0/2) line up with one
+  continuous terminal strip.
+
+### 12-channel board (one Pico case)
+- Left = stations 1–3, right = 4–6, main + start per station.
+- Output wires run in lanes between the midpoint and the bus, ordered so
+  none cross. The mapping that avoids crossings is: left S1m/S1s/S2m/S2s
+  → ADS1 A0–A3, S3m/S3s → ADS2 A0/A1; right S4m/S4s/S5m/S5s → ADS3
+  A3/A2/A1/A0, S6m/S6s → ADS2 A3/A2.
+- GND bus leaves the bottom as one insulated wire to the ADS/Pico ground.
+- Pico 2's board is identical (its S1–S6 = stations 7–12).
+
+### Decision: back to two Picos (6 stations each)
+The spec owner side confirmed **all 24 CTs (2 per station) are needed**.
+24 channels = 6 ADS1115, more than one I2C bus can address, and twice the
+board. Two Picos at 12 channels each = 3 ADS each = the board above, built
+twice. Split by station, as decided 2026-12-11. Each Pico drives 6 optos
+(~45 mA), still at the GPIO budget, so the driver stage is still open.
+
+### Screw terminals
+- **5.08 mm pitch** (2 × 2.54 mm). 2.54 mm also fits the grid but is fiddly;
+  5.0, 3.5 and 3.81 mm don't fit. Check listings marked "5 mm" (10 pitches
+  should measure 50.8 mm) and pin diameter vs. the ~1.0 mm holes.
+- 12 positions per side, 24 per box, 48 total for the CTs. One screw per
+  wire (CT− positions not shared). Plus outputs (6 SSRs + common) and
+  power per box, still to count.
+- Note: the Session 03 vault note "Terminal Block" lists "5.0/5.08" together
+  as if both fit perfboard; only 5.08 does.
+
+### Build checklist
+Count parts (24× 680k, 12× 330k, 12× 0.1 µF per board); measure every
+resistor; build and test one channel first (10 V in → ~1.95 V at the
+midpoint); clean flux with IPA (leakage at MΩ levels); CT− to ground on
+every channel.
+
+### Open questions
+- Should a station's main and start CTs be on different ADS chips so they
+  can be sampled together? (one ADC + mux per chip)
+- Driver stage for the outputs (6 optos ≈ 45 mA).
+- Output/power terminal count per box.
+- Bench results of the first channel (not recorded this session).
+
+### Files changed
+- `JOURNAL.md`, `CLAUDE.md` (status, architecture, checklist).
+- Vault: `99 - WORKBENCH/Motor Test Stand/Motor Test Stand Session 05 - Perfboard Layout for the CT Front End/`
+  (session note, 3 SVG diagrams, notes: Perfboard, Surface Leakage Current,
+  ESD Protection Diodes, Analog Multiplexer (MUX), Soldering a Perfboard
+  Circuit).
+
+### Next steps
+1. Count parts; solder and bench-test one channel, then the rest.
+2. Decide the ADS mapping (pairs on the same or different chips).
+3. Order 5.08 mm terminals (48 CT positions + outputs/power + spares),
+   820k/200k, MCP6004-I/P.
+4. Case rev 2 with the terminal strips on both sides; second box.
+5. Bench-test the amplifier boards at 3.3 V and decide the driver stage.
