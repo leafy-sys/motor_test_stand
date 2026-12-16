@@ -1,0 +1,5 @@
+{{/* Small pieces shared by several pages. Parsed into every page's set. */}}
+
+{{/* State badge. Dot is a State; .CSSClass and printing it (String()) are
+     methods on the Go type. */}}
+{{define "statepill"}}<span class="pill {{.CSSClass}}">{{.}}</span>{{end}}

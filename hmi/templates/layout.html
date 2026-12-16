@@ -1,0 +1,29 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{.Title}}</title>
+    <link rel="stylesheet" href="/static/css/styles.css" />
+    <script src="/static/htmx.min.js"></script>
+    <script src="/static/js/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/">Motor Test Stand</a>
+      <nav>
+        <a href="/" class="{{if eq .Nav "overview"}}active{{end}}">Overview</a>
+        <a href="/profiles" class="{{if eq .Nav "profiles"}}active{{end}}">Motor profiles</a>
+        <a href="/export" class="{{if eq .Nav "export"}}active{{end}}">Export</a>
+      </nav>
+      <div class="topbar-right">
+        {{if .Sim}}<span class="badge-sim" title="No real motors: currents are simulated">SIMULATION</span>{{end}}
+        <span class="links" hx-get="/links" hx-trigger="load, every 2s">Pico …</span>
+        <span id="clock" class="clock"></span>
+      </div>
+    </header>
+    <div id="flash"></div>
+    <main>{{template "content" .}}</main>
+  </body>
+</html>
+{{end}}

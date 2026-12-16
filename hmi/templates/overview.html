@@ -1,0 +1,96 @@
+{{define "content"}}
+<div class="overview">
+  {{/* Toolbar is NOT polled, so the buttons keep their state. The summary
+       inside it is refreshed out-of-band with every board poll. */}}
+  <div class="toolbar">
+    {{template "summary" .Board}}
+    <span class="spacer"></span>
+    <button class="btn btn-ghost" type="button" onclick="selectAllStations()">Select all</button>
+    <button class="btn btn-ghost" type="button" onclick="clearSelection()">Clear</button>
+    <button id="start-selected" class="btn btn-go" disabled
+            hx-post="/stations/start" hx-target="#board" hx-swap="outerHTML"
+            hx-vals="js:{ids: selectedIds().join(',')}"
+            hx-confirm="Start the selected stations? They switch on one second apart."
+            hx-on::after-request="if (event.detail.successful) clearSelection()">Start selected</button>
+    <button class="btn btn-stop" hx-post="/stations/stop" hx-target="#board" hx-swap="outerHTML"
+            hx-confirm="Stop ALL running stations?">Stop all</button>
+  </div>
+  {{template "board" .Board}}
+</div>
+{{end}}
+
+{{define "summary"}}
+<div id="summary" class="summary">
+  <span><b>{{.Running}}</b> running</span>
+  <span class="{{if .Faulted}}sum-fault{{end}}"><b>{{.Faulted}}</b> faulted</span>
+  <span><b>{{.Stopped}}</b> stopped</span>
+  {{if .Offline}}<span class="sum-offline"><b>{{.Offline}}</b> offline</span>{{end}}
+</div>
+{{end}}
+
+{{/* Same element with hx-swap-oob: HTMX finds #summary on the page and
+     swaps this in, while the main response goes into #board. */}}
+{{define "summary-oob"}}<div hx-swap-oob="outerHTML:#summary">{{template "summary" .}}</div>{{end}}
+
+{{/* The polled part: replaces itself every second (outerHTML), and the
+     replacement carries the same hx-* attributes, so polling continues.
+     app.js re-applies the selection after each swap. */}}
+{{define "board"}}
+<section id="board" class="grid" hx-get="/board" hx-trigger="every 1s" hx-swap="outerHTML">
+  {{range .Stations}}{{template "tile" .}}{{end}}
+</section>
+{{end}}
+
+{{define "tile"}}
+<div class="tile {{.State.CSSClass}}" data-station="{{.Config.ID}}">
+  {{/* A link can't contain a button, so the link is an invisible layer
+       over the whole tile and the select box sits on top of it. */}}
+  <a class="tile-link" href="/station/{{.Config.ID}}" aria-label="Station {{.Config.ID}} details"></a>
+  {{if not .State.Disabled}}
+  <button type="button" class="tile-select" data-select="{{.Config.ID}}" aria-label="Select station {{.Config.ID}}"></button>
+  {{end}}
+  <div class="tile-head">
+    <span class="tile-id">S{{.Config.ID}}</span>
+    <span class="tile-label">{{.Config.Label}}</span>
+    {{template "statepill" .State}}
+  </div>
+  {{if .State.Disabled}}
+    <div class="tile-empty">not in use</div>
+  {{else if .State.Offline}}
+    <div class="tile-empty">no Pico</div>
+  {{else if .State.Faulted}}
+    <div class="tile-fault">{{if .Fault}}{{.Fault.Code}}{{end}}</div>
+    <div class="tile-hint">tap for details</div>
+  {{else}}
+    <div class="tile-amps">
+      <div><span class="big">{{amps .MainA}}<span class="unit"> A</span></span><small>main</small></div>
+      <div><span class="big">{{amps .StartA}}<span class="unit"> A</span></span><small>start</small></div>
+    </div>
+    {{if .State.Running}}
+      <div class="bar"><div style="width: {{pct .PhaseS .PhaseLenS}}%"></div></div>
+      <div class="tile-phase">{{.State}} · {{left .}} left</div>
+    {{else}}
+      <div class="bar"></div>
+      <div class="tile-phase">&nbsp;</div>
+    {{end}}
+  {{end}}
+  {{if not .State.Disabled}}
+  <div class="tile-foot">
+    <span><b>{{thousands .Counters.Cycles}}</b>{{if .Config.TargetCycles}} / {{thousands .Config.TargetCycles}}{{end}} cycles</span>
+    <span>{{hours .Counters.OnSeconds}}</span>
+  </div>
+  {{end}}
+</div>
+{{end}}
+
+{{/* Top-bar Pico badges, polled from layout.html. */}}
+{{define "links"}}
+{{range .}}
+<span class="link {{if .Fresh}}link-ok{{else if .Connected}}link-warn{{else}}link-bad{{end}}"
+      title="{{.Where}}{{if .Hello}} · {{.Hello}}{{end}}{{if and (not .Connected) .LastError}} · {{.LastError}}{{end}}">
+  Pico {{.Name}} <small>{{.Stations}}</small> {{if .Fresh}}●{{else if .Connected}}◐{{else}}○{{end}}
+</span>
+{{else}}
+<span class="link link-bad">no Picos configured</span>
+{{end}}
+{{end}}

@@ -1,87 +1,16 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"flag"
-	"fmt"
-	"html/template"
 	"log"
 	"net/http"
+	"os/signal"
+	"strings"
+	"syscall"
 	"time"
 )
-
-// server holds everything the handlers need. Right now that's only the
-// parsed templates; in M3 the simulator (and later the serial link) goes
-// here too, so handlers can reach it without global variables.
-type server struct {
-	tmpl *template.Template
-	pico *picoLink // nil when started without -port (no Pico attached)
-}
-
-// pageData is what the index template sees as "." (dot).
-// Fields must be exported (capitalized) or the template can't read them.
-type pageData struct {
-	Title string
-}
-
-// handleIndex is a method on *server, so it can use s.tmpl. Its signature
-// still matches http.HandlerFunc, so the mux accepts s.handleIndex directly.
-func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	data := pageData{Title: "Motor Test Stand"}
-
-	// "index.html" is the template's name: the file's base name, not its path.
-	if err := s.tmpl.ExecuteTemplate(w, "index.html", data); err != nil {
-		// The template may have written part of the page already, so we
-		// can't reliably send a clean error page. Log it so it isn't lost.
-		log.Printf("render index: %v", err)
-	}
-}
-
-// handleReading returns a small HTML fragment with the Pico's latest line,
-// for HTMX to swap into the page (polled, like /time).
-func (s *server) handleReading(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-
-	if s.pico == nil {
-		fmt.Fprint(w, "<span>no Pico configured (-port)</span>")
-		return
-	}
-
-	line, at, connected := s.pico.latest()
-	switch {
-	case !connected:
-		fmt.Fprint(w, "<span>Pico: not connected</span>")
-	case at.IsZero():
-		fmt.Fprint(w, "<span>Pico: connected, no data yet</span>")
-	case time.Since(at) > 3*time.Second:
-		// Connected but silent: the port is open, the Pico isn't talking.
-		fmt.Fprintf(w, "<span>Pico: stale (%.0f s old)</span>", time.Since(at).Seconds())
-	default:
-		// The line comes from a device, not from us: escape it before it
-		// goes into HTML, so a stray '<' can't break the page.
-		fmt.Fprintf(w, "<span>%s</span>", template.HTMLEscapeString(line))
-	}
-}
-
-func hello(w http.ResponseWriter, _ *http.Request) {
-	fmt.Fprintf(w, "hello\n")
-}
-
-func headers(w http.ResponseWriter, req *http.Request) {
-	for name, values := range req.Header {
-		for _, v := range values {
-			fmt.Fprintf(w, "%v: %v\n", name, v)
-		}
-	}
-}
-
-func timeHandler(w http.ResponseWriter, r *http.Request) {
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	currentTime := time.Now().Format("3:04:05 PM")
-
-	fmt.Fprintf(w, "<span>%s</span>", currentTime)
-}
 
 //go:embed templates
 var templatesFS embed.FS
@@ -91,32 +20,90 @@ var staticFS embed.FS
 
 func main() {
 	addr := flag.String("addr", ":8090", "address to listen on")
-	port := flag.String("port", "", "Pico serial port, e.g. /dev/serial/by-id/usb-... (empty = no Pico)")
+	dataPath := flag.String("data", "data/stand.json", "where config, counters and fault history are saved")
+	picoA := flag.String("pico-a", "", "serial port of Pico A (stations 1–6), e.g. /dev/serial/by-id/usb-...")
+	picoB := flag.String("pico-b", "", "serial port of Pico B (stations 7–12)")
+	sim := flag.Bool("sim", false, "use two virtual Picos (the default when no -pico-a/-pico-b is given)")
+	usbRoots := flag.String("usb", "/media/,/run/media/", "comma-separated mount prefixes searched for USB sticks")
 	flag.Parse()
 
-	// Parse once at startup.
-	tmpl, err := template.ParseFS(templatesFS, "templates/*.html")
+	if *picoA == "" && *picoB == "" {
+		*sim = true
+	}
+
+	pages, err := parsePages(templatesFS)
 	if err != nil {
 		log.Fatalf("parse templates: %v", err)
 	}
-	s := &server{tmpl: tmpl}
 
-	if *port != "" {
-		s.pico = newPicoLink(*port)
-		go s.pico.run() // reads in the background for the life of the program
+	c, err := newCore(&store{path: *dataPath}, *sim)
+	if err != nil {
+		log.Fatalf("load %s: %v", *dataPath, err)
 	}
+	if *sim {
+		// Virtual Picos live as long as the program; their "USB cable" is an
+		// in-memory pipe that the link dials like a serial port.
+		c.addLink(0, "virtual", virtualDialer(newVPico(0, 1)))
+		c.addLink(1, "virtual", virtualDialer(newVPico(6, 1)))
+	} else {
+		if *picoA != "" {
+			c.addLink(0, *picoA, serialDialer(*picoA))
+		}
+		if *picoB != "" {
+			c.addLink(1, *picoB, serialDialer(*picoB))
+		}
+	}
+
+	// ctx is cancelled on Ctrl-C or `systemctl stop` (SIGTERM), so the core
+	// can save one last time before the program exits.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	coreDone := make(chan struct{})
+	go func() { c.run(ctx); close(coreDone) }()
+
+	s := &server{pages: pages, stand: c,
+		usb: usbFinder{mounts: "/proc/mounts", prefixes: strings.Split(*usbRoots, ",")}}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", s.handleIndex) // {$} = exactly "/", nothing below it
-	mux.HandleFunc("GET /hello", hello)
-	mux.HandleFunc("GET /headers", headers)
 	mux.Handle("GET /static/", http.FileServerFS(staticFS))
 
-	mux.HandleFunc("GET /time", timeHandler)
-	mux.HandleFunc("GET /reading", s.handleReading)
+	mux.HandleFunc("GET /{$}", s.handleOverview) // {$} = exactly "/"
+	mux.HandleFunc("GET /board", s.handleBoard)
+	mux.HandleFunc("POST /stations/start", s.handleStartSelected)
+	mux.HandleFunc("POST /stations/stop", s.handleStopAll)
 
-	log.Printf("listening on %s", *addr)
-	if err := http.ListenAndServe(*addr, mux); err != nil {
+	mux.HandleFunc("GET /station/{id}", s.handleStation)
+	mux.HandleFunc("GET /station/{id}/status", s.handleStatus)
+	mux.HandleFunc("POST /station/{id}/config", s.handleConfig)
+	mux.HandleFunc("POST /station/{id}/do/{action}", s.handleAction)
+
+	mux.HandleFunc("GET /profiles", s.handleProfiles)
+	mux.HandleFunc("POST /profiles", s.handleSaveProfile)
+
+	mux.HandleFunc("GET /export", s.handleExport)
+	mux.HandleFunc("GET /export/drives", s.handleDrives)
+	mux.HandleFunc("GET /export/{file}", s.handleDownload)
+	mux.HandleFunc("POST /export/usb", s.handleSaveUSB)
+
+	mux.HandleFunc("GET /links", s.handleLinks)
+
+	srv := &http.Server{Addr: *addr, Handler: mux}
+	go func() {
+		<-ctx.Done()
+		shutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		srv.Shutdown(shutCtx)
+	}()
+
+	mode := "real Picos"
+	if *sim {
+		mode = "SIMULATION (virtual Picos)"
+	}
+	log.Printf("listening on %s, %s, data in %s", *addr, mode, *dataPath)
+	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
 		log.Fatalf("server stopped: %v", err)
 	}
+	<-coreDone // wait for the final save
+	log.Printf("saved, bye")
 }

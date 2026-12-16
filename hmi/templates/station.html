@@ -1,0 +1,155 @@
+{{define "content"}}
+<div class="station-page">
+  <div class="col">
+    <a class="back" href="/">‹ All stations</a>
+    {{template "status" .Status}}
+    {{/* Outside the polled #status panel, or the swap would close it every second. */}}
+  {{if and .Status.Sim (not .Status.V.State.Disabled)}}
+  <details class="panel sim">
+    <summary>Simulation: inject a fault</summary>
+    <div class="sim-buttons">
+      {{range .Status.SimFaults}}
+      <button class="btn btn-ghost" hx-post="/station/{{$.Status.V.Config.ID}}/do/inject" hx-vals='{"kind": "{{.Kind}}"}'
+              hx-target="#status" hx-swap="outerHTML">{{.Label}}</button>
+      {{end}}
+    </div>
+    <p class="note">The fault stays until it trips and you clear it. Start the station to see most of them.</p>
+  </details>
+  {{end}}
+  </div>
+
+  <div class="col">
+    <form class="panel config" method="post" action="/station/{{.Cfg.ID}}/config">
+      <h2>Settings</h2>
+      {{if .FormError}}<div class="flash flash-err">{{.FormError}}</div>{{end}}
+      {{if .Saved}}<div class="flash flash-ok">Saved.</div>{{end}}
+
+      <label class="row check">
+        <input type="checkbox" name="enabled" {{if .Cfg.Enabled}}checked{{end}} />
+        <span>In use (a motor is installed)</span>
+      </label>
+
+      <label class="row">
+        <span>Label</span>
+        <input type="text" name="label" value="{{.Cfg.Label}}" maxlength="40" placeholder="e.g. motor serial no." />
+      </label>
+
+      <label class="row">
+        <span>Motor profile</span>
+        <select name="profile">
+          {{$cur := .Cfg.Profile}}
+          {{range .Profiles}}<option {{if eq .Name $cur}}selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+      </label>
+
+      <div class="row">
+        <span>On time (s)</span>
+        <div class="stepper">
+          <button type="button" data-step="-5">−5</button>
+          <input type="number" name="on" value="{{.Cfg.OnTimeS}}" min="1" inputmode="numeric" />
+          <button type="button" data-step="5">+5</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <span>Off time (s)</span>
+        <div class="stepper">
+          <button type="button" data-step="-5">−5</button>
+          <input type="number" name="off" value="{{.Cfg.OffTimeS}}" min="1" inputmode="numeric" />
+          <button type="button" data-step="5">+5</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <span>Target cycles <small>(0 = no limit)</small></span>
+        <div class="stepper">
+          <button type="button" data-step="-100">−100</button>
+          <input type="number" name="target" value="{{.Cfg.TargetCycles}}" min="0" inputmode="numeric" />
+          <button type="button" data-step="100">+100</button>
+        </div>
+      </div>
+
+      <p class="note">On/off times and target apply immediately, even while running.
+        "In use" and the motor profile can only change while the station is stopped.</p>
+      <button class="btn btn-primary" type="submit">Save settings</button>
+    </form>
+
+    <section class="panel history">
+      <h2>Fault history <small>(since the last counter reset, newest first)</small></h2>
+      {{if .History}}
+      <table>
+        <tr><th>When</th><th>Cycle</th><th>Fault</th><th>At</th><th>Main</th><th>Start</th></tr>
+        {{range .History}}
+        <tr>
+          <td>{{when .At}}</td><td>{{thousands .Cycle}}</td><td>{{.Code}}</td>
+          <td>{{.State}} +{{printf "%.1f" .PhaseS}} s</td><td>{{amps .MainA}} A</td><td>{{amps .StartA}} A</td>
+        </tr>
+        {{end}}
+      </table>
+      {{else}}<p class="muted">No faults.</p>{{end}}
+    </section>
+  </div>
+</div>
+{{end}}
+
+{{/* Polled every second. Buttons replace it with the server's answer. */}}
+{{define "status"}}
+{{$id := .V.Config.ID}}
+<section id="status" class="panel status {{.V.State.CSSClass}}"
+         hx-get="/station/{{$id}}/status" hx-trigger="every 1s" hx-swap="outerHTML">
+  <div class="status-head">
+    <h1>Station {{$id}}{{if .V.Config.Label}} <small>{{.V.Config.Label}}</small>{{end}}</h1>
+    {{template "statepill" .V.State}}
+  </div>
+
+  {{if .V.State.Faulted}}{{with .V.Fault}}
+  <div class="fault-box">
+    <div class="fault-title">{{.Code}}</div>
+    <div>{{.Code.Hint}}</div>
+    <div class="fault-detail">
+      {{when .At}} · cycle {{thousands .Cycle}} · {{.State}} +{{printf "%.1f" .PhaseS}} s ·
+      main {{amps .MainA}} A · start {{amps .StartA}} A
+    </div>
+  </div>
+  {{end}}{{end}}
+
+  {{if not .V.State.Disabled}}
+  <div class="readings">
+    <div><span class="big">{{amps .V.MainA}}<span class="unit"> A</span></span><small>main winding</small></div>
+    <div><span class="big">{{amps .V.StartA}}<span class="unit"> A</span></span><small>start winding</small></div>
+  </div>
+
+  {{if .V.State.Running}}
+  <div class="bar bar-lg"><div style="width: {{pct .V.PhaseS .V.PhaseLenS}}%"></div></div>
+  <div class="phase">{{.V.State}} · {{left .V}} left of {{secs .V.PhaseLenS}}</div>
+  {{end}}
+
+  <dl class="counts">
+    <dt>Cycles</dt><dd>{{thousands .V.Counters.Cycles}}{{if .V.Config.TargetCycles}} of {{thousands .V.Config.TargetCycles}}{{end}}</dd>
+    <dt>On time</dt><dd>{{hours .V.Counters.OnSeconds}}</dd>
+    <dt>Profile</dt><dd>{{.V.Config.Profile}}</dd>
+  </dl>
+
+  <div class="actions">
+    {{if .V.State.Faulted}}
+      <button class="btn btn-warn" hx-post="/station/{{$id}}/do/clear" hx-target="#status" hx-swap="outerHTML">Clear fault</button>
+    {{else if .V.State.Running}}
+      <button class="btn btn-stop" hx-post="/station/{{$id}}/do/stop" hx-target="#status" hx-swap="outerHTML">Stop</button>
+    {{else}}
+      <button class="btn btn-go" hx-post="/station/{{$id}}/do/start" hx-target="#status" hx-swap="outerHTML">Start</button>
+    {{end}}
+    {{if not .V.State.Running}}
+      <button class="btn btn-ghost" hx-post="/station/{{$id}}/do/reset" hx-target="#status" hx-swap="outerHTML"
+              hx-confirm="Reset cycle count, on-time AND fault history for station {{$id}}? Only do this when a new motor is installed. Export the results first if you need them.">Reset counters</button>
+    {{end}}
+  </div>
+
+  {{if and .V.Fault (not .V.State.Faulted)}}
+  <p class="note">Last fault: {{.V.Fault.Code}} ({{when .V.Fault.At}}, cycle {{thousands .V.Fault.Cycle}})</p>
+  {{end}}
+
+  {{else}}
+  <p class="muted">Not in use. Tick “In use” in Settings to add this station to the test.</p>
+  {{end}}
+</section>
+{{end}}

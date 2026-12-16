@@ -1,0 +1,52 @@
+{{define "content"}}
+<div class="profiles-page">
+  <p class="note">Trip thresholds per motor model. Changes apply immediately to every station
+    using the profile, even while running. Current values are placeholders until baseline runs
+    (mean ± kσ) give real numbers.</p>
+  {{if .Saved}}<div class="flash flash-ok">Saved “{{.Saved}}”.</div>{{end}}
+
+  <div class="profile-list">
+    {{range .Profiles}}
+      {{template "profileform" (wrap . false (eq .Name $.ErrorFor) $.Error)}}
+    {{end}}
+    {{template "profileform" (wrap .New true (eq .ErrorFor "") .Error)}}
+  </div>
+</div>
+{{end}}
+
+{{define "profileform"}}
+{{$p := .P}}
+<form class="panel profile" method="post" action="/profiles">
+  {{if .New}}
+    <h2>New profile</h2>
+    <input type="hidden" name="new" value="1" />
+    <label class="row"><span>Name</span><input type="text" name="name" value="{{$p.Name}}" maxlength="40" required /></label>
+  {{else}}
+    <h2>{{$p.Name}}</h2>
+    <input type="hidden" name="name" value="{{$p.Name}}" />
+  {{end}}
+  {{if .Err}}<div class="flash flash-err">{{.Err}}</div>{{end}}
+
+  <fieldset>
+    <legend>Inrush</legend>
+    <label class="row"><span>Window (s)</span><input type="number" step="0.1" name="inrush_window_s" value="{{$p.InrushWindowS}}" /></label>
+    <label class="row"><span>Max main current (A)</span><input type="number" step="0.1" name="max_inrush_a" value="{{$p.MaxInrushA}}" /></label>
+  </fieldset>
+  <fieldset>
+    <legend>Running (after the inrush window)</legend>
+    <label class="row"><span>Min main current (A)</span><input type="number" step="0.1" name="min_running_a" value="{{$p.MinRunningA}}" /></label>
+    <label class="row"><span>Max main current (A)</span><input type="number" step="0.1" name="max_running_a" value="{{$p.MaxRunningA}}" /></label>
+  </fieldset>
+  <fieldset>
+    <legend>Start winding</legend>
+    <label class="row"><span>Switch must open within (s)</span><input type="number" step="0.1" name="start_switch_window_s" value="{{$p.StartSwitchWindowS}}" /></label>
+    <label class="row"><span>Max current after that (A)</span><input type="number" step="0.1" name="max_start_running_a" value="{{$p.MaxStartRunningA}}" /></label>
+  </fieldset>
+  <fieldset>
+    <legend>Other</legend>
+    <label class="row"><span>Max current while OFF (A)</span><input type="number" step="0.1" name="max_off_a" value="{{$p.MaxOffA}}" /></label>
+    <label class="row"><span>Trip delay (s)</span><input type="number" step="0.1" name="trip_delay_s" value="{{$p.TripDelayS}}" /></label>
+  </fieldset>
+  <button class="btn btn-primary" type="submit">{{if .New}}Add profile{{else}}Save{{end}}</button>
+</form>
+{{end}}

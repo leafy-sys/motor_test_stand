@@ -1,0 +1,39 @@
+{{define "content"}}
+<div class="export-page">
+  {{if .Saved}}<div class="flash flash-ok">Saved to <b>{{.Saved}}</b>. The files are synced: you can remove the stick.</div>{{end}}
+  {{if .Error}}<div class="flash flash-err">{{.Error}}</div>{{end}}
+
+  <p class="note">Two CSV files (open in Excel or Minitab): <b>summary</b> has one row per station
+    (cycles, on-time, state, last fault); <b>faults</b> has one row per trip ({{.Faults}} so far).
+    Fault history is kept since each station's last counter reset.</p>
+
+  <div class="export-cols">
+    <section class="panel">
+      <h2>Save to USB stick</h2>
+      <p class="note">Plug a stick into the Pi. It appears below within a few seconds.</p>
+      <div hx-get="/export/drives" hx-trigger="every 3s">{{template "drives" .Drives}}</div>
+    </section>
+
+    <section class="panel">
+      <h2>Download</h2>
+      <p class="note">From a laptop on the same network as the Pi.</p>
+      <div class="actions">
+        <a class="btn btn-primary btn-link" href="/export/summary.csv">summary.csv</a>
+        <a class="btn btn-primary btn-link" href="/export/faults.csv">faults.csv</a>
+      </div>
+    </section>
+  </div>
+</div>
+{{end}}
+
+{{define "drives"}}
+{{range .}}
+<form class="drive" method="post" action="/export/usb">
+  <input type="hidden" name="drive" value="{{.Path}}" />
+  <div><b>{{.Name}}</b> <small>{{.Path}}{{if .Free}} · {{.Free}}{{end}}</small></div>
+  <button class="btn btn-go" type="submit">Save results here</button>
+</form>
+{{else}}
+<p class="muted">No USB stick found.</p>
+{{end}}
+{{end}}
