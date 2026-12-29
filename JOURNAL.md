@@ -940,3 +940,122 @@ Stand Session 06 - HMI Baseline with a Simulated Stand" is its record.
 3. Deploy on the Pi: `install.sh`, `/etc/default/motor-hmi` (PICO_A = box
    with stations 1–6), kiosk; run the acceptance test in `deploy/README.md`.
 4. Commit this session's work (nothing committed yet).
+
+## 2026-12-29 — Session 8: view-only remote access, Docs tab, boot-to-kiosk, test records and Results
+
+Install week, so Claude wrote the code (see memory). Committed and pushed by
+Robert as `8110875`.
+
+### View only from other PCs
+- Problem: opening the HMI from another PC on the network allowed full control.
+- `hmi/viewonly.go`: middleware that refuses anything except GET/HEAD
+  unless the TCP source address is loopback (`r.RemoteAddr`, never headers
+  like X-Forwarded-For, which a client can forge). The browser on the Pi
+  connects via localhost, so the touchscreen keeps full control.
+- Remote pages get a VIEW ONLY badge, hidden buttons and greyed-out fields;
+  a 403 shows a flash. Downloads (CSV) still work remotely, as wanted.
+- Checked: POST from the LAN IP → 403.
+
+### Docs tab
+- Folder on disk (`-docs`, deploy: `/var/lib/motor-hmi/docs`), `.md` and
+  `.pdf`, top level only; `_` and `.` names are hidden. Markdown is
+  rendered with goldmark (GFM, raw HTML off), and GitHub-style
+  `> [!WARNING]` alerts become coloured boxes.
+- Files whose names match `fault-N-…` are listed under "Faults" and linked
+  from a tripped station's fault box ("What to check →").
+- Paths are confined with `os.OpenRoot`: tests cover traversal, symlinks
+  and hidden files.
+- Loading from a USB stick (folder `motor-stand-docs`) mirrors the stick:
+  files are copied to a temp folder, then swapped in, and the old docs are
+  restored if anything fails. Limits: 500 files / 200 MB.
+- Starter docs in `deploy/operator-docs/` (how-tos, one doc per fault, an
+  authoring guide), with screenshots from the simulator. These are
+  convenience copies; the colleague's SWIs stay the official ones.
+
+### Boot to kiosk without terminal commands
+- Auto-login stays off (Robert's choice). Two users: `robert` (password)
+  and `lab` (passwordless via the LightDM `nopasswdlogin` PAM group). The
+  login screen offers both.
+- The service runs as `lab` (no separate account); `install.sh` refuses
+  if `lab` is in `sudo`.
+- Kiosk: the labwc autostart for `lab` sources the system autostart first
+  (a user file *replaces* the system one) and then runs `motor-hmi-kiosk`.
+  That script waits for the server, then loops Chromium `--kiosk`. libfm
+  `autorun=0` stops the USB pop-up.
+- **Not tested on the Pi yet.**
+
+### Tap loss on polled panels
+- Panels polled every second were sometimes replaced between pointerdown
+  and click, so the click was lost (buttons needed two presses). Fix in
+  `app.js`: drop poll swaps while a pointer is down and for 400 ms after
+  release. POST responses always swap.
+
+### Test records and Results
+- Navigation: Stations / Motor profiles / Results / Docs; the title is plain text.
+- A test = a record with ID `MTS-YYYY-NNNN`. Fields: TR number, unit ID,
+  engineer, technician (required: Claude's choice, one-line change),
+  project and notes (optional). Entered by hand on an in-page on-screen
+  keyboard (`keyboard.js`, opens for touch only, Next/Done).
+- Pause/Resume is separate from **End test** (Completed / Unit failed /
+  Aborted + note). Target reached → Completed automatically. A fault
+  leaves the test open (a person decides). A Pi restart or Pico reset
+  leaves it open.
+- Storage: new `history.db` (SQLite through modernc.org/sqlite, pure Go so
+  the arm64 cross-compile still works; WAL, `user_version` schema). Tables:
+  tests, events (timeline), faults, and cycles (per cycle: average, min and
+  max running current, inrush peak, start-winding max). `stand.json` stays
+  the live state (Version 2 with `active_test`).
+- Per-cycle data is computed on the Pi from the 200 ms S lines. The inrush
+  peak is approximate (5 readings/s from an averaging sensor): fine for
+  trends, not for absolute values.
+- Results tab: search by any field, status or dates; a test page with
+  details, timeline, faults and server-rendered SVG charts (running
+  current band + mean + start winding; inrush), with the profile limits as
+  dashed lines. CSV export (tests/faults/cycles, plus timeline per test) as
+  a download or to USB.
+- Upgrade: a station that already had cycles gets an imported test,
+  "(not recorded)" fields, so no counts are lost.
+- DB writes are collected under the state lock and run after it is
+  released, so a slow disk never stalls the S-line handling.
+
+### Decisions
+- View-only by source address, not by login: no passwords on a
+  touchscreen, and the Pi's own browser is the only local client.
+- Passwordless `lab`, `robert` keeps a password.
+- Test records in SQLite, live state in JSON: history needs queries; the
+  live state needs one atomic write.
+- Pause vs. End test separated; a fault never ends a test by itself.
+- In-page keyboard instead of the OS one (works the same in the kiosk;
+  could clash with the Pi OS keyboard → turn that off in raspi-config).
+
+### Checks
+- `go vet`, `go test -race ./...` pass (new tests: view-only, docs,
+  history, test lifecycle, target reached, fault keeps test open, upgrade
+  import). arm64 build OK.
+- Browser walk-through at 1024×600 on the simulator, local and remote.
+- A 422 on one "New test" during scripted setup could not be reproduced;
+  refused test actions are now logged so it shows up if it happens again.
+
+### Open questions
+- Required fields: confirm with the colleagues.
+- On the Pi: passwordless login, kiosk start, libfm pop-up, keyboard with
+  a finger, OS keyboard clash, PDFs in the kiosk, screen orientation.
+- Back up `history.db` (and `stand.json`): no automatic backup yet.
+
+### Vault
+- `99 - WORKBENCH/Motor Test Stand/Motor Test Stand Session 08 - Test Records, Results and Kiosk Deployment/`:
+  session note; concepts SQLite, Write-Ahead Logging (WAL), Database
+  Transaction (ACID), Database Schema Migration, Loopback Address, HTTP
+  Middleware (Go), Path Traversal, Pointer Events (JavaScript), Pluggable
+  Authentication Modules (PAM), Linux File Permissions and Ownership, Linux
+  User Groups, udisks2 and Removable Media Mounting; guide Booting a
+  Raspberry Pi into a Kiosk. Filled in `Display Managers`, `sudo` and
+  `mount` (empty templates in `10 - Linux/`).
+
+### Next steps
+1. Box 1 outputs (GP10–15 → opto board → SSR−; input common = GND/COM−;
+   all-six-on IOVDD test).
+2. Build box 2 (same ADS3 wiring).
+3. Deploy on the Pi with `install.sh`; run the acceptance test in
+   `deploy/README.md` (now including steps 9–12).
+4. Show the UI to the other department.

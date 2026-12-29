@@ -72,17 +72,19 @@ answers. I'll ask explicitly if I want the full answer.
 
 ## Current status
 _Replace this block each session; don't append to it._
-- 2026-12-28 (Session 7, install week; Claude writes the code this week,
-  see memory): firmware **0.9.1** (`firmware/` + no_std `firmware/logic/`,
-  26 host tests), HMI without silent sim fallback, `docs/` (protocol,
-  hardware) and `deploy/` (systemd, install.sh, kiosk, acceptance test).
-  Nothing committed yet.
-- **Box 1 sensing done:** 3 ADS at 0x48/49/4A, all 12 channels verified
-  (idle ~15 mA, 10 V → 19.8 A), channel map fixed in firmware (S4 = ADS3
-  A0/A1, S5 = A2/A3; box 2 must match). Box 1 Pico serial …A61C.
-- Next: box 1 outputs (GP10–15 → opto board → SSR−; check the input common
-  is GND/COM− = active-high; all-six-on IOVDD test), build box 2, deploy
-  on the Pi and run `deploy/README.md` acceptance test. Back at work ~Jan 4.
+- 2026-12-29 (Session 8, install week; Claude writes the code this week,
+  see memory). Committed as `8110875`. HMI now has: view-only for other PCs
+  (loopback = control), a Docs tab (Markdown/PDF, fault-doc links, load
+  from USB), test records (`MTS-YYYY-NNNN`, TR/unit/engineer/technician,
+  Pause vs End test) in `history.db` (SQLite), a Results tab (search, charts,
+  CSV/USB), and an on-screen keyboard. Deploy: service runs as `lab`,
+  passwordless `lab` login via LightDM, kiosk autostart.
+- Firmware 0.9.1 unchanged. Box 1 sensing done (Pico serial …A61C, channel
+  map fixed: S4 = ADS3 A0/A1, S5 = A2/A3; box 2 must match).
+- Next: box 1 outputs (GP10–15 → opto board → SSR−; input common must be
+  GND/COM− = active-high; all-six-on IOVDD test), build box 2, run
+  `install.sh` on the Pi and the `deploy/README.md` acceptance test
+  (login, kiosk, keyboard, OS-keyboard clash). Back at work ~Jan 4.
 - Desktop (Arch): probe-rs udev rule in place; serial needs group `uucp`.
 - Claude runs on the Pi at work and the Arch desktop at home, never on the
   Windows work laptop (only Gemini is approved there).
@@ -231,8 +233,11 @@ checkpoint for the other department, not a hard demo.
 - [ ] Show the UI to the other department
 
 ### After the HMI baseline
-- [ ] SQLite (modernc.org/sqlite, WAL, batched writes): cycle counts, faults,
-      per-cycle steady-state current
+- [x] SQLite (modernc.org/sqlite, WAL): test records, faults, per-cycle
+      current (`history.db`, 2026-12-29)
+- [x] Results tab: search, test page with charts, CSV/USB export
+- [x] View-only from other PCs; Docs tab; boot-to-kiosk deploy files
+      (not yet tried on the Pi)
 - [x] First Pico → Pi link: one text line/s over USB CDC, shown in the
       HMI (`hmi/pico.go`, `/reading`)
 - [x] Serial protocol: framing choice (newline JSON vs. COBS + postcard),
