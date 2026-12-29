@@ -1,21 +1,17 @@
 package main
 
-// Export of test results as CSV, two ways:
-//   - download in the browser (from a laptop on the network), or
+// CSV export of test records, two ways (the Results pages, results.go):
+//   - download in the browser (from a PC on the network), or
 //   - save straight to a USB stick plugged into the Pi (from the
 //     touchscreen, where a browser download would just land in ~/Downloads).
 //
-// Two files: a summary (one row per station) and the fault history (one
-// row per trip). CSV because Excel/Minitab open it directly.
+// CSV because Excel/Minitab open it directly.
 
 import (
 	"bufio"
 	"encoding/csv"
 	"fmt"
 	"io"
-	"log"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -25,56 +21,85 @@ import (
 )
 
 // ---- CSV ----
+//
+// Three files, all with the test ID in every row so they can be joined in
+// Excel/Minitab: tests (one row per test), faults (one per trip) and cycles
+// (one per completed ON period: the data for plotting a motor over its test).
 
-func writeSummaryCSV(w io.Writer, stations []StationView, faultCount func(id int) int, now time.Time) error {
+func f2(v float64) string { return strconv.FormatFloat(v, 'f', 2, 64) }
+func f3(v float64) string { return strconv.FormatFloat(v, 'f', 3, 64) }
+
+func csvTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Local().Format(time.DateTime)
+}
+
+func writeTestsCSV(w io.Writer, tests []TestInfo) error {
 	cw := csv.NewWriter(w)
-	cw.Write([]string{"station", "label", "in_use", "profile", "state", "cycles", "target_cycles",
-		"on_hours", "on_time_s", "off_time_s", "faults_total", "last_fault", "last_fault_at",
-		"last_fault_cycle", "exported_at"})
-	for _, v := range stations {
-		lf, lfAt, lfCycle := "", "", ""
-		if v.Fault != nil {
-			lf, lfAt, lfCycle = v.Fault.Code.String(), v.Fault.At.Local().Format(time.DateTime), strconv.FormatInt(v.Fault.Cycle, 10)
+	cw.Write([]string{"test_id", "station", "tr_number", "unit_id", "project", "engineer", "technician",
+		"status", "created", "started", "ended", "cycles", "target_cycles", "on_hours", "on_time_s", "off_time_s",
+		"profile", "faults", "last_fault", "notes"})
+	for _, t := range tests {
+		last := ""
+		if t.LastFault != FaultNone {
+			last = t.LastFault.String()
 		}
-		cw.Write([]string{
-			strconv.Itoa(v.Config.ID), v.Config.Label, strconv.FormatBool(v.Config.Enabled),
-			v.Config.Profile, v.State.String(),
-			strconv.FormatInt(v.Counters.Cycles, 10), strconv.FormatInt(v.Config.TargetCycles, 10),
-			strconv.FormatFloat(v.Counters.OnSeconds/3600, 'f', 3, 64),
-			strconv.Itoa(v.Config.OnTimeS), strconv.Itoa(v.Config.OffTimeS),
-			strconv.Itoa(faultCount(v.Config.ID)), lf, lfAt, lfCycle,
-			now.Local().Format(time.DateTime),
-		})
+		cw.Write([]string{t.Code, strconv.Itoa(t.Station), t.TRNumber, t.UnitID, t.Project, t.Engineer, t.Technician,
+			t.Status(), csvTime(t.CreatedAt), csvTime(t.StartedAt), csvTime(t.EndedAt),
+			strconv.FormatInt(t.Cycles, 10), strconv.FormatInt(t.TargetCycles, 10), f3(t.OnSeconds / 3600),
+			strconv.Itoa(t.OnTimeS), strconv.Itoa(t.OffTimeS), t.Profile.Name, strconv.Itoa(t.Faults), last, t.Notes})
 	}
 	cw.Flush()
 	return cw.Error()
 }
 
-func writeFaultsCSV(w io.Writer, stations []StationView, faultLog func(id int) []Fault) error {
+func writeFaultsCSV(w io.Writer, tests []TestInfo, faults func(id int64) ([]Fault, error)) error {
 	cw := csv.NewWriter(w)
-	cw.Write([]string{"station", "label", "time", "cycle", "fault_code", "fault",
+	cw.Write([]string{"test_id", "station", "unit_id", "time", "cycle", "fault_code", "fault",
 		"state_at_trip", "seconds_into_phase", "main_a", "start_a"})
-	for _, v := range stations {
-		for _, f := range faultLog(v.Config.ID) {
-			cw.Write([]string{
-				strconv.Itoa(v.Config.ID), v.Config.Label, f.At.Local().Format(time.DateTime),
+	for _, t := range tests {
+		fs, err := faults(t.ID)
+		if err != nil {
+			return err
+		}
+		for _, f := range fs {
+			cw.Write([]string{t.Code, strconv.Itoa(t.Station), t.UnitID, csvTime(f.At),
 				strconv.FormatInt(f.Cycle, 10), strconv.Itoa(int(f.Code)), f.Code.String(),
-				f.State.String(), strconv.FormatFloat(f.PhaseS, 'f', 2, 64),
-				strconv.FormatFloat(f.MainA, 'f', 2, 64), strconv.FormatFloat(f.StartA, 'f', 2, 64),
-			})
+				f.State.String(), f2(f.PhaseS), f2(f.MainA), f2(f.StartA)})
 		}
 	}
 	cw.Flush()
 	return cw.Error()
 }
 
-func (s *server) writeSummary(w io.Writer) error {
-	return writeSummaryCSV(w, s.stand.Stations(),
-		func(id int) int { return len(s.stand.FaultLog(id)) }, time.Now())
+func writeCyclesCSV(w io.Writer, tests []TestInfo, each func(id int64, fn func(CycleRecord) error) error) error {
+	cw := csv.NewWriter(w)
+	cw.Write([]string{"test_id", "station", "unit_id", "cycle", "time", "on_s", "main_avg_a", "main_min_a",
+		"main_max_a", "inrush_peak_a", "start_max_a", "samples"})
+	for _, t := range tests {
+		err := each(t.ID, func(c CycleRecord) error {
+			return cw.Write([]string{t.Code, strconv.Itoa(t.Station), t.UnitID, strconv.FormatInt(c.Cycle, 10),
+				csvTime(c.At), f2(c.OnS), f3(c.MainAvgA), f3(c.MainMinA), f3(c.MainMaxA),
+				f3(c.InrushPeakA), f3(c.StartMaxA), strconv.Itoa(c.Samples)})
+		})
+		if err != nil {
+			return err
+		}
+	}
+	cw.Flush()
+	return cw.Error()
 }
 
-func (s *server) writeFaults(w io.Writer) error {
-	return writeFaultsCSV(w, s.stand.Stations(), s.stand.FaultLog)
+func writeEventsCSV(w io.Writer, t TestInfo, evs []TestEvent) error {
+	cw := csv.NewWriter(w)
+	cw.Write([]string{"test_id", "time", "event", "detail"})
+	for _, e := range evs {
+		cw.Write([]string{t.Code, csvTime(e.At), e.Kind, e.Detail})
+	}
+	cw.Flush()
+	return cw.Error()
 }
 
 // ---- USB sticks ----
@@ -159,16 +184,18 @@ func (u usbFinder) isDrive(path string) bool {
 	return false
 }
 
-// saveToDrive writes both CSV files into a new timestamped folder on the
-// stick and syncs them, so the stick can be pulled right after.
-func (s *server) saveToDrive(drive string, now time.Time) (string, error) {
+// saveToDrive writes the CSV files for the given tests into a new
+// timestamped folder on the stick and syncs them, so the stick can be
+// pulled right after.
+func (s *server) saveToDrive(drive string, tests []TestInfo, now time.Time) (string, error) {
 	dir := filepath.Join(drive, "motor-stand-results-"+now.Format("2006-01-02_1504"))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	for name, write := range map[string]func(io.Writer) error{
-		"summary.csv": s.writeSummary,
-		"faults.csv":  s.writeFaults,
+		"tests.csv":  func(w io.Writer) error { return writeTestsCSV(w, tests) },
+		"faults.csv": func(w io.Writer) error { return writeFaultsCSV(w, tests, s.hist.faults) },
+		"cycles.csv": func(w io.Writer) error { return writeCyclesCSV(w, tests, s.hist.eachCycle) },
 	} {
 		if err := writeSynced(filepath.Join(dir, name), write); err != nil {
 			return "", err
@@ -196,81 +223,4 @@ func writeSynced(path string, write func(io.Writer) error) error {
 		return err
 	}
 	return f.Close()
-}
-
-// ---- Handlers ----
-
-type exportPage struct {
-	basePage
-	Drives  []usbDrive
-	Saved   string
-	Error   string
-	Faults  int
-	Station int // stations in use
-}
-
-func (s *server) exportData() exportPage {
-	p := exportPage{basePage: s.base("Export results", "export"), Drives: s.usb.drives()}
-	for _, v := range s.stand.Stations() {
-		p.Faults += len(s.stand.FaultLog(v.Config.ID))
-		if v.Config.Enabled {
-			p.Station++
-		}
-	}
-	return p
-}
-
-func (s *server) handleExport(w http.ResponseWriter, r *http.Request) {
-	p := s.exportData()
-	p.Saved = r.URL.Query().Get("saved")
-	s.render(w, "export.html", "layout", p)
-}
-
-// handleDrives is polled on the export page, so a stick shows up when
-// it's plugged in without reloading.
-func (s *server) handleDrives(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "export.html", "drives", s.usb.drives())
-}
-
-func (s *server) handleDownload(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("file")
-	var write func(io.Writer) error
-	switch name {
-	case "summary.csv":
-		write = s.writeSummary
-	case "faults.csv":
-		write = s.writeFaults
-	default:
-		http.NotFound(w, r)
-		return
-	}
-	stamp := time.Now().Format("2006-01-02_1504")
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	// "attachment" makes the browser save it instead of showing it.
-	w.Header().Set("Content-Disposition",
-		fmt.Sprintf(`attachment; filename="motor-stand-%s-%s"`, stamp, name))
-	if err := write(w); err != nil {
-		log.Printf("export %s: %v", name, err)
-	}
-}
-
-func (s *server) handleSaveUSB(w http.ResponseWriter, r *http.Request) {
-	drive := r.FormValue("drive")
-	if !s.usb.isDrive(drive) {
-		p := s.exportData()
-		p.Error = "That USB drive isn't mounted any more. Plug it in again and retry."
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		s.render(w, "export.html", "layout", p)
-		return
-	}
-	dir, err := s.saveToDrive(drive, time.Now())
-	if err != nil {
-		p := s.exportData()
-		p.Error = "Saving to the USB stick failed: " + err.Error()
-		w.WriteHeader(http.StatusInternalServerError)
-		s.render(w, "export.html", "layout", p)
-		return
-	}
-	log.Printf("export: saved to %s", dir)
-	http.Redirect(w, r, "/export?saved="+url.QueryEscape(dir), http.StatusSeeOther)
 }

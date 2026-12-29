@@ -1,0 +1,98 @@
+{{define "content"}}
+<div class="results-page">
+  {{if .Saved}}<div class="flash flash-ok">Saved to <b>{{.Saved}}</b>. The files are synced: you can remove the stick.</div>{{end}}
+  {{if .Error}}<div class="flash flash-err">{{.Error}}</div>{{end}}
+
+  {{/* A plain GET form: the search is in the URL, so it can be bookmarked
+       or sent to someone. */}}
+  <form class="panel filter" method="get" action="/results">
+    <div class="filter-grid">
+      <label class="stack"><span>TR number</span><input type="text" name="tr" value="{{.Form.Get "tr"}}" autocomplete="off" /></label>
+      <label class="stack"><span>Unit ID</span><input type="text" name="unit" value="{{.Form.Get "unit"}}" autocomplete="off" /></label>
+      <label class="stack"><span>Project</span><input type="text" name="project" value="{{.Form.Get "project"}}" autocomplete="off" /></label>
+      <label class="stack"><span>Engineer</span><input type="text" name="engineer" value="{{.Form.Get "engineer"}}" autocomplete="off" /></label>
+      <label class="stack"><span>Technician</span><input type="text" name="technician" value="{{.Form.Get "technician"}}" autocomplete="off" /></label>
+      <label class="stack"><span>Test ID</span><input type="text" name="code" value="{{.Form.Get "code"}}" autocomplete="off" placeholder="MTS-…" /></label>
+      <label class="stack"><span>Station</span>
+        <select name="station">
+          <option value="">Any</option>
+          {{$st := .Form.Get "station"}}
+          {{range .Stations}}<option value="{{.}}" {{if eq (printf "%d" .) $st}}selected{{end}}>{{.}}</option>{{end}}
+        </select></label>
+      <label class="stack"><span>Status</span>
+        <select name="status">
+          {{$s := .Form.Get "status"}}
+          <option value="">Any</option>
+          <option value="active" {{if eq $s "active"}}selected{{end}}>Active</option>
+          <option value="completed" {{if eq $s "completed"}}selected{{end}}>Completed</option>
+          <option value="failed" {{if eq $s "failed"}}selected{{end}}>Unit failed</option>
+          <option value="aborted" {{if eq $s "aborted"}}selected{{end}}>Aborted</option>
+        </select></label>
+      <label class="stack"><span>Set up from</span><input type="date" name="from" value="{{.Form.Get "from"}}" /></label>
+      <label class="stack"><span>to</span><input type="date" name="to" value="{{.Form.Get "to"}}" /></label>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">Search</button>
+      {{if .Filtered}}<a class="btn btn-ghost btn-link" href="/results">Clear</a>{{end}}
+      <span class="spacer"></span>
+      <span class="muted">Text fields match any part, e.g. “1234” finds “TR-1234-A”.</span>
+    </div>
+  </form>
+
+  <section class="panel">
+    <div class="results-head">
+      <h2>{{.Total}} {{if eq .Total 1}}test{{else}}tests{{end}}{{if .Filtered}} found{{end}}
+        {{if gt .Total .Limit}}<small>(showing the newest {{.Limit}}; the downloads have all {{.Total}})</small>{{end}}</h2>
+      <span class="spacer"></span>
+      {{if .Tests}}
+      <span class="muted">Download{{if .Filtered}} these{{end}}:</span>
+      <a class="btn btn-ghost btn-link btn-sm" href="/results/tests.csv{{with .Query}}?{{.}}{{end}}">tests.csv</a>
+      <a class="btn btn-ghost btn-link btn-sm" href="/results/faults.csv{{with .Query}}?{{.}}{{end}}">faults.csv</a>
+      <a class="btn btn-ghost btn-link btn-sm" href="/results/cycles.csv{{with .Query}}?{{.}}{{end}}">cycles.csv</a>
+      {{end}}
+    </div>
+
+    {{if .Tests}}
+    <div class="table-wrap">
+    <table class="results">
+      <tr><th>Test ID</th><th>Stn</th><th>Unit ID</th><th>TR number</th><th>Project</th><th>Engineer</th>
+          <th>Set up</th><th>Status</th><th class="num">Cycles</th><th class="num">Faults</th></tr>
+      {{range .Tests}}
+      <tr class="rowlink" onclick="location.href='/results/{{.Code}}'">
+        <td><a href="/results/{{.Code}}">{{.Code}}</a></td>
+        <td>{{.Station}}</td><td>{{.UnitID}}</td><td>{{.TRNumber}}</td><td class="wrap">{{.Project}}</td><td>{{.Engineer}}</td>
+        <td>{{day .CreatedAt}}</td>
+        <td><span class="tstatus {{.StatusClass}}">{{.Status}}</span></td>
+        <td class="num">{{thousands .Cycles}}</td><td class="num">{{.Faults}}</td>
+      </tr>
+      {{end}}
+    </table>
+    </div>
+    {{else}}
+    <p class="muted">{{if .Filtered}}No tests match. Try fewer search fields.{{else}}No tests yet. Set one up on a station's page.{{end}}</p>
+    {{end}}
+  </section>
+
+  {{if not .ViewOnly}}
+  <section class="panel">
+    <h2>Save to USB stick</h2>
+    <p class="note">Saves tests.csv, faults.csv and cycles.csv for {{if .Filtered}}the tests found above{{else}}all tests{{end}}
+      into a new folder on the stick. Plug a stick into the stand; it appears below within a few seconds.</p>
+    <div hx-get="/results-drives{{with .Query}}?{{.}}{{end}}" hx-trigger="every 3s">{{template "drives" .}}</div>
+  </section>
+  {{end}}
+</div>
+{{end}}
+
+{{define "drives"}}
+{{$q := .Query}}
+{{range .Drives}}
+<form class="drive" method="post" action="/results-usb{{with $q}}?{{.}}{{end}}">
+  <input type="hidden" name="drive" value="{{.Path}}" />
+  <div><b>{{.Name}}</b> <small>{{.Path}}{{if .Free}} · {{.Free}}{{end}}</small></div>
+  <button class="btn btn-go" type="submit">Save results here</button>
+</form>
+{{else}}
+<p class="muted">No USB stick found.</p>
+{{end}}
+{{end}}

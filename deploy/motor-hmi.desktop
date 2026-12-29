@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Motor Test Stand
+Comment=Open the test stand HMI in a window
+Exec=sh -c 'exec $(command -v chromium || command -v chromium-browser) --app=http://localhost:8090/'
+Icon=applications-engineering
+Categories=Utility;
+Terminal=false

@@ -139,6 +139,7 @@ func (s State) Running() bool { return s == StateOn || s == StateOff }
 // Small helpers so templates can ask {{if .State.Faulted}} instead of
 // comparing against magic numbers.
 func (s State) Disabled() bool { return s == StateDisabled }
+func (s State) Stopped() bool  { return s == StateStopped }
 func (s State) Faulted() bool  { return s == StateFaulted }
 func (s State) Offline() bool  { return s == StateOffline }
 
@@ -245,10 +246,52 @@ type StationView struct {
 	Config   StationConfig
 	Counters Counters
 	State    State
-	PhaseS   float64 // seconds into the current ON/OFF phase
-	MainA    float64 // main-winding (line) current, A
-	StartA   float64 // start-winding current, A
-	Fault    *Fault  // last fault; nil if none since the last clear
+	PhaseS   float64   // seconds into the current ON/OFF phase
+	MainA    float64   // main-winding (line) current, A
+	StartA   float64   // start-winding current, A
+	Fault    *Fault    // last fault; nil if none since the last clear
+	Test     *TestInfo // the open test (counts filled in live); nil if none
+	LastTest *TestInfo // the last ended test, while no new one is set up
+}
+
+// Pill is the state badge's text. Stopped means different things with
+// tests: Ready (set up, not started), Paused, or no test at all.
+func (v StationView) Pill() string {
+	if v.State == StateStopped {
+		switch {
+		case v.Test == nil:
+			return "No test"
+		case !v.Test.Started():
+			return "Ready"
+		default:
+			return "Paused"
+		}
+	}
+	if v.State == StateComplete && v.Test == nil && v.LastTest != nil {
+		return "Complete"
+	}
+	return v.State.String()
+}
+
+func (v StationView) PillClass() string {
+	if v.State == StateStopped && v.Test != nil {
+		if v.Test.Started() {
+			return "st-paused"
+		}
+		return "st-ready"
+	}
+	return v.State.CSSClass()
+}
+
+// UnitID for the tiles: the open test's, else the last test's.
+func (v StationView) UnitID() string {
+	switch {
+	case v.Test != nil:
+		return v.Test.UnitID
+	case v.LastTest != nil:
+		return v.LastTest.UnitID
+	}
+	return ""
 }
 
 // PhaseLenS is the length of the current phase, for the progress bar.

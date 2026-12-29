@@ -10,10 +10,10 @@
     <button id="start-selected" class="btn btn-go" disabled
             hx-post="/stations/start" hx-target="#board" hx-swap="outerHTML"
             hx-vals="js:{ids: selectedIds().join(',')}"
-            hx-confirm="Start the selected stations? They switch on one second apart."
+            hx-confirm="Start the selected stations? They switch on one second apart. Stations without a test are skipped."
             hx-on::after-request="if (event.detail.successful) clearSelection()">Start selected</button>
     <button class="btn btn-stop" hx-post="/stations/stop" hx-target="#board" hx-swap="outerHTML"
-            hx-confirm="Stop ALL running stations?">Stop all</button>
+            hx-confirm="Pause ALL running stations? Their tests stay open.">Pause all</button>
   </div>
   {{template "board" .Board}}
 </div>
@@ -51,8 +51,8 @@
   {{end}}
   <div class="tile-head">
     <span class="tile-id">S{{.Config.ID}}</span>
-    <span class="tile-label">{{.Config.Label}}</span>
-    {{template "statepill" .State}}
+    <span class="tile-label">{{.UnitID}}</span>
+    {{template "pill" .}}
   </div>
   {{if .State.Disabled}}
     <div class="tile-empty">not in use</div>

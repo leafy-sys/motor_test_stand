@@ -7,6 +7,9 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -26,29 +29,57 @@ func eventually(t *testing.T, what string, timeout time.Duration, cond func() bo
 
 type rig struct {
 	c      *core
+	hist   *history
 	cancel context.CancelFunc
 	done   chan struct{}
+	once   sync.Once
 }
 
-// startRig runs a core (sim mode) against the given virtual Picos.
+// startRig runs a core (sim mode) against the given virtual Picos. With a
+// store, the history database sits next to it, so a second rig on the same
+// store sees the same tests (a Pi restart).
 func startRig(t *testing.T, st *store, a, b *vpico) *rig {
 	t.Helper()
-	c, err := newCore(st, true)
+	var hist *history
+	if st != nil {
+		var err error
+		if hist, err = openHistory(filepath.Join(filepath.Dir(st.path), "history.db")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := newCore(st, hist, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c.addLink(0, "virtual", virtualDialer(a))
 	c.addLink(1, "virtual", virtualDialer(b))
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &rig{c: c, cancel: cancel, done: make(chan struct{})}
+	r := &rig{c: c, hist: c.hist, cancel: cancel, done: make(chan struct{})}
 	go func() { c.run(ctx); close(r.done) }()
 	t.Cleanup(r.stop)
 	return r
 }
 
 func (r *rig) stop() {
-	r.cancel()
-	<-r.done
+	r.once.Do(func() {
+		r.cancel()
+		<-r.done
+		r.hist.Close()
+	})
+}
+
+var testFields = TestFields{Engineer: "E. Ngineer", Technician: "T. Ech", TRNumber: "TR-1234", UnitID: "U-1", Project: "Dryer 2027"}
+
+// newTest sets up a test on each station (they must be online).
+func (r *rig) newTest(t *testing.T, ids ...int) {
+	t.Helper()
+	for _, id := range ids {
+		f := testFields
+		f.UnitID = fmt.Sprintf("U-%d", id)
+		if _, err := r.c.NewTest(id, f); err != nil {
+			t.Fatalf("NewTest(%d): %v", id, err)
+		}
+	}
 }
 
 func (r *rig) state(id int) State {
@@ -75,6 +106,13 @@ func TestCoreStartStopAndStagger(t *testing.T) {
 	r := startRig(t, nil, fast(0), fast(6))
 	r.onlineAll(t)
 
+	if err := r.c.Start(1); !errors.Is(err, ErrNoTest) {
+		t.Errorf("start without a test: %v, want ErrNoTest", err)
+	}
+	if n := r.c.StartStations([]int{3}); n != 0 {
+		t.Errorf("StartStations started %d stations without a test", n)
+	}
+	r.newTest(t, 1, 2, 7)
 	if err := r.c.Start(1); err != nil {
 		t.Fatal(err)
 	}
@@ -102,6 +140,7 @@ func TestCoreFaultRecordedAndLatchedAcrossRestarts(t *testing.T) {
 	r := startRig(t, st, fast(0), fast(6))
 	r.onlineAll(t)
 
+	r.newTest(t, 3)
 	r.c.Inject(3, SimOpenWinding)
 	r.c.Start(3)
 	eventually(t, "station 3 trips", 3*time.Second, func() bool { return r.state(3) == StateFaulted })
@@ -133,6 +172,7 @@ func TestCoreCountsSurvivePiRestartAndPicoRestart(t *testing.T) {
 	cfg := defaultConfig(1, defaultProfile().Name)
 	cfg.OnTimeS, cfg.OffTimeS = 5, 5
 	r.c.UpdateConfig(cfg)
+	r.newTest(t, 1)
 	r.c.Start(1)
 	eventually(t, "a few cycles", 5*time.Second, func() bool {
 		v, _ := r.c.Station(1)
@@ -164,23 +204,29 @@ func TestCoreCountsSurvivePiRestartAndPicoRestart(t *testing.T) {
 	})
 }
 
-func TestCoreResetCountersSticks(t *testing.T) {
+func TestCoreNewTestResetsCountsAndSticks(t *testing.T) {
 	picoA := fast(0)
 	r := startRig(t, nil, picoA, fast(6))
 	r.onlineAll(t)
 	picoA.mu.Lock()
-	picoA.st[0].cycles = 999 // pretend this motor has history
+	picoA.st[0].cycles = 999 // pretend this station has history
 	picoA.mu.Unlock()
 	eventually(t, "Pi sees 999", 2*time.Second, func() bool {
 		v, _ := r.c.Station(1)
 		return v.Counters.Cycles == 999
 	})
-	if err := r.c.ResetCounters(1); err != nil {
-		t.Fatal(err)
-	}
+	r.newTest(t, 1)
 	time.Sleep(600 * time.Millisecond) // several status reports later...
 	if v, _ := r.c.Station(1); v.Counters.Cycles != 0 {
-		t.Errorf("cycles = %d after reset, want 0 (old reports must not undo it)", v.Counters.Cycles)
+		t.Errorf("cycles = %d after a new test, want 0 (old reports must not undo it)", v.Counters.Cycles)
+	}
+	if _, err := r.c.NewTest(1, testFields); !errors.Is(err, ErrTestOpen) {
+		t.Errorf("second NewTest: %v, want ErrTestOpen", err)
+	}
+	bad := testFields
+	bad.TRNumber = "  "
+	if _, err := r.c.NewTest(2, bad); err == nil {
+		t.Error("NewTest without a TR number should fail")
 	}
 }
 
@@ -194,6 +240,7 @@ func TestCorePicoResetWhileRunningLatchesFault(t *testing.T) {
 	cfg := defaultConfig(1, defaultProfile().Name)
 	cfg.OnTimeS, cfg.OffTimeS = 60, 5
 	r.c.UpdateConfig(cfg)
+	r.newTest(t, 1)
 	r.c.Start(1)
 	eventually(t, "running", 3*time.Second, func() bool { return r.state(1).Running() })
 

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Opens the HMI full screen on the touchscreen. Started from the lab
+# account's labwc autostart (install.sh sets that up).
+#
+# - Waits for the HMI to answer first: at boot the desktop can be up before
+#   the service is, and Chromium would show an error page and stay there.
+# - Restarts Chromium if it exits or crashes, so the screen never ends up
+#   on a bare desktop.
+set -u
+
+url=http://localhost:8090/
+
+browser=$(command -v chromium || command -v chromium-browser)
+if [[ -z $browser ]]; then
+    echo "motor-hmi-kiosk: chromium not found" >&2
+    exit 1
+fi
+
+until curl -sf -o /dev/null "$url"; do
+    sleep 1
+done
+
+while true; do
+    # --password-store=basic: no "unlock keyring" prompt (lab has no password)
+    # --overscroll-history-navigation=0: a sideways swipe doesn't go "back"
+    # --incognito: no "restore pages?" bubble after a power cut
+    "$browser" --kiosk --noerrdialogs --disable-infobars --incognito \
+        --password-store=basic --disable-session-crashed-bubble \
+        --overscroll-history-navigation=0 --check-for-update-interval=31536000 \
+        "$url"
+    sleep 2
+done

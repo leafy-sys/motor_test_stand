@@ -7,16 +7,19 @@
     <link rel="stylesheet" href="/static/css/styles.css" />
     <script src="/static/htmx.min.js"></script>
     <script src="/static/js/app.js" defer></script>
+    <script src="/static/js/keyboard.js" defer></script>
   </head>
-  <body>
+  <body class="{{if .ViewOnly}}view-only{{end}}">
     <header class="topbar">
-      <a class="brand" href="/">Motor Test Stand</a>
+      <span class="brand">Motor Test Stand</span>
       <nav>
-        <a href="/" class="{{if eq .Nav "overview"}}active{{end}}">Overview</a>
+        <a href="/" class="{{if or (eq .Nav "overview") (eq .Nav "station")}}active{{end}}">Stations</a>
         <a href="/profiles" class="{{if eq .Nav "profiles"}}active{{end}}">Motor profiles</a>
-        <a href="/export" class="{{if eq .Nav "export"}}active{{end}}">Export</a>
+        <a href="/results" class="{{if eq .Nav "results"}}active{{end}}">Results</a>
+        <a href="/docs" class="{{if eq .Nav "docs"}}active{{end}}">Docs</a>
       </nav>
       <div class="topbar-right">
+        {{if .ViewOnly}}<span class="badge-viewonly" title="This PC can look but not control. Use the touchscreen at the stand.">VIEW ONLY</span>{{end}}
         {{if .Sim}}<span class="badge-sim" title="No real motors: currents are simulated">SIMULATION</span>{{end}}
         <span class="links" hx-get="/links" hx-trigger="load, every 2s">Pico …</span>
         <span id="clock" class="clock"></span>

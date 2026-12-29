@@ -18,7 +18,10 @@ type Stand interface {
 	Stop(id int) error
 	StopAll()
 	ClearFault(id int) error
-	ResetCounters(id int) error
+
+	NewTest(id int, f TestFields) (TestInfo, error)
+	UpdateTest(id int, f TestFields) error
+	EndTest(id int, reason EndReason, note string) error
 
 	UpdateConfig(cfg StationConfig) error
 	SaveProfile(p MotorProfile, isNew bool) error
@@ -34,7 +37,10 @@ var (
 	ErrRunning       = errors.New("stop the station first")
 	ErrNoProfile     = errors.New("no such motor profile")
 	ErrProfileExists = errors.New("a profile with that name already exists")
-	ErrTargetReached = errors.New("target cycle count reached: raise the target or reset the counters")
+	ErrTargetReached = errors.New("target cycle count reached: raise the target, or end the test")
+	ErrNoTest        = errors.New("no test on this station: set up a new test first")
+	ErrTestOpen      = errors.New("this station has a test open: end it first")
+	ErrNoReason      = errors.New("choose why the test ended")
 	ErrOffline       = errors.New("the Pico for this station is not connected")
 
 	errAlreadyRunning = errors.New("already running") // internal: Start is then a no-op

@@ -18,8 +18,11 @@ stations 1–6 and Pico B to 7–12 by which serial port it opened.
   the outputs. It keeps running the current test if the Pi goes away, until
   the comms timeout.
 - **Pi** owns everything persistent: station config, motor profiles, cycle
-  counts, fault history (`data/stand.json`). The Pico forgets everything on
-  reset and is given it back (`SEED`).
+  counts, fault history (`data/stand.json`), and the test records
+  (`data/history.db`: tests, timeline, faults, per-cycle currents computed
+  from the S lines). The Pico knows nothing about tests: a new test is just
+  a `SEED` with zero counts, Pause/Resume are `STOP`/`START`. The Pico
+  forgets everything on reset and is given it back (`SEED`).
 - While a station is *configured*, the Pico's counts are the truth and the Pi
   copies them from S lines.
 

@@ -1,10 +1,14 @@
 package main
 
-// Persistence for config and counters: one JSON file, written atomically.
+// Persistence for the live state: one JSON file, written atomically.
 //
-// This is a stopgap until SQLite. It's enough for "the cycle count survives
-// a restart". At most saveInterval (10 s) of on-time/cycles is lost on a
-// power cut; config changes are saved immediately.
+// Config, profiles and the open test's counts: what the stand needs to come
+// back after a restart. Test history lives in SQLite (history.go). At most
+// 10 s of on-time/cycles is lost on a power cut; changes are saved
+// immediately.
+//
+// Version 1: before test records. Version 2: stations point at their open
+// test (ActiveTest); loading a version 1 file imports its counts as tests.
 //
 // Atomic write: write to a temp file in the same directory, fsync, then
 // rename over the old file. rename() is atomic on Linux, so after a power
@@ -33,6 +37,8 @@ type savedStation struct {
 	// Faulted keeps a trip latched across restarts: a reboot must not
 	// count as the operator acknowledging the fault.
 	Faulted bool `json:"faulted,omitempty"`
+	// ActiveTest is the open test's row id in history.db (0 = no test).
+	ActiveTest int64 `json:"active_test,omitempty"`
 }
 
 type store struct {
@@ -92,7 +98,7 @@ func (s *store) save(st savedState) error {
 // defaultSaved is the first-run setup: 12 stations, 1–8 in use.
 func defaultSaved() savedState {
 	p := defaultProfile()
-	st := savedState{Version: 1, Profiles: []MotorProfile{p}}
+	st := savedState{Version: 2, Profiles: []MotorProfile{p}}
 	for i := range NumStations {
 		st.Stations = append(st.Stations, savedStation{Config: defaultConfig(i+1, p.Name)})
 	}

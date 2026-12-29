@@ -1,0 +1,90 @@
+{{define "content"}}
+{{$t := .T}}
+<div class="test-page">
+  <div class="toolbar">
+    <a class="btn btn-ghost btn-link" href="/results">← Results</a>
+    {{if .Live}}<a class="btn btn-ghost btn-link" href="/station/{{$t.Station}}">Station {{$t.Station}} →</a>{{end}}
+    <span class="spacer"></span>
+    <span class="muted">Download:</span>
+    <a class="btn btn-ghost btn-link btn-sm" href="/results/{{$t.Code}}/cycles.csv">cycles.csv</a>
+    <a class="btn btn-ghost btn-link btn-sm" href="/results/{{$t.Code}}/faults.csv">faults.csv</a>
+    <a class="btn btn-ghost btn-link btn-sm" href="/results/{{$t.Code}}/timeline.csv">timeline.csv</a>
+  </div>
+
+  <section class="panel test-head">
+    <div class="status-head">
+      <h1>{{$t.Code}} <small>Station {{$t.Station}} · {{$t.UnitID}}</small></h1>
+      <span class="tstatus {{$t.StatusClass}}">{{$t.Status}}{{if .Live}} · {{.Live.Pill}}{{end}}</span>
+    </div>
+    <div class="test-summary">
+      <dl class="counts">
+        <dt>TR number</dt><dd>{{$t.TRNumber}}</dd>
+        <dt>Unit ID</dt><dd>{{$t.UnitID}}</dd>
+        <dt>Project</dt><dd>{{or $t.Project "–"}}</dd>
+        <dt>Engineer</dt><dd>{{$t.Engineer}}</dd>
+        <dt>Technician</dt><dd>{{$t.Technician}}</dd>
+      </dl>
+      <dl class="counts">
+        <dt>Set up</dt><dd>{{stamp $t.CreatedAt}}</dd>
+        <dt>Started</dt><dd>{{stamp $t.StartedAt}}</dd>
+        <dt>Ended</dt><dd>{{stamp $t.EndedAt}}</dd>
+        <dt>Cycles</dt><dd>{{thousands $t.Cycles}}{{if $t.TargetCycles}} of {{thousands $t.TargetCycles}}{{end}}</dd>
+        <dt>On time</dt><dd>{{hours $t.OnSeconds}}</dd>
+        <dt>Faults</dt><dd>{{$t.Faults}}</dd>
+      </dl>
+      <dl class="counts">
+        <dt>Profile</dt><dd>{{$t.Profile.Name}}</dd>
+        <dt>On / off</dt><dd>{{$t.OnTimeS}} s / {{$t.OffTimeS}} s</dd>
+        <dt>Inrush</dt><dd>≤ {{amps $t.Profile.MaxInrushA}} A for {{$t.Profile.InrushWindowS}} s</dd>
+        <dt>Running</dt><dd>{{amps $t.Profile.MinRunningA}}–{{amps $t.Profile.MaxRunningA}} A</dd>
+        <dt>Start winding</dt><dd>≤ {{amps $t.Profile.MaxStartRunningA}} A after {{$t.Profile.StartSwitchWindowS}} s</dd>
+      </dl>
+    </div>
+    {{with $t.Notes}}<p class="test-notes">{{.}}</p>{{end}}
+    <p class="note">Settings and limits as they were when the test was set up. Changes during the test are in the timeline.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Running current <small>after start-up, each cycle</small></h2>
+    {{if .RunChart}}
+      {{.RunChart}}
+      <p class="legend"><span class="key k-band"></span> lowest–highest <span class="key k-main"></span> mean main winding
+        <span class="key k-start"></span> start winding (highest, after the switch should open)
+        <span class="key k-limit"></span> profile limits</p>
+    {{else}}<p class="muted">No cycle data yet: it appears after the first completed cycle.</p>{{end}}
+  </section>
+
+  {{if .InrushChart}}
+  <section class="panel">
+    <h2>Inrush <small>highest main current while starting, each cycle</small></h2>
+    {{.InrushChart}}
+    <p class="note">As seen by the current sensor (an averaging sensor, ~100 ms response, read 5× a second), so
+      lower than the true instantaneous peak. Useful for trends, not as an absolute value.</p>
+  </section>
+  {{end}}
+
+  <div class="test-cols">
+    <section class="panel">
+      <h2>Timeline</h2>
+      <table class="timeline">
+        {{range .Events}}
+        <tr class="ev-{{.Kind}}"><td class="nowrap">{{stamp .At}}</td><td>{{.Detail}}</td></tr>
+        {{end}}
+      </table>
+    </section>
+
+    <section class="panel history">
+      <h2>Faults</h2>
+      {{if .Faults}}
+      <table>
+        <tr><th>When</th><th>Cycle</th><th>Fault</th><th>Main</th><th>Start</th></tr>
+        {{range .Faults}}
+        <tr><td class="nowrap">{{stamp .At}}</td><td>{{thousands .Cycle}}</td><td>{{.Code}}</td>
+            <td>{{amps .MainA}} A</td><td>{{amps .StartA}} A</td></tr>
+        {{end}}
+      </table>
+      {{else}}<p class="muted">No faults.</p>{{end}}
+    </section>
+  </div>
+</div>
+{{end}}

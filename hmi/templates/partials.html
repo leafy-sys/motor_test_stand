@@ -3,3 +3,7 @@
 {{/* State badge. Dot is a State; .CSSClass and printing it (String()) are
      methods on the Go type. */}}
 {{define "statepill"}}<span class="pill {{.CSSClass}}">{{.}}</span>{{end}}
+
+{{/* A station's badge: like statepill, but knows about tests (Ready,
+     Paused, No test). Dot is a StationView. */}}
+{{define "pill"}}<span class="pill {{.PillClass}}">{{.Pill}}</span>{{end}}

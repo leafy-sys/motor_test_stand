@@ -67,6 +67,7 @@ small,
 .brand {
   font-weight: 700;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .topbar nav {
@@ -78,6 +79,7 @@ small,
   display: flex;
   align-items: center;
   padding: 0 1rem;
+  white-space: nowrap;
   text-decoration: none;
   color: var(--muted);
   border-bottom: 3px solid transparent;
@@ -94,6 +96,25 @@ small,
   align-items: center;
   gap: 0.75rem;
   font-size: 0.85rem;
+}
+
+/* View only (another PC, see viewonly.go): no controls. The server
+   refuses the POSTs anyway; this just keeps people from pressing buttons
+   that can't work. Download links are <a>, not <button>, so they stay. */
+.badge-viewonly {
+  background: var(--accent, #3b82f6);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.75rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+}
+body.view-only .end-test,
+body.view-only .docs-usb,
+body.view-only main button,
+body.view-only main [data-select],
+body.view-only main [data-step] {
+  display: none !important;
 }
 
 .badge-sim {
@@ -761,4 +782,686 @@ legend {
   display: inline-flex;
   align-items: center;
   text-decoration: none;
+}
+
+/* ---- Docs tab ---- */
+
+.docs-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 60rem;
+  margin: 0 auto;
+}
+
+.doc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.doc-list li + li {
+  border-top: 1px solid #334155;
+}
+
+/* Whole row is the touch target. */
+.doc-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-height: 56px;
+  justify-content: center;
+  padding: 0.6rem 0.5rem;
+  text-decoration: none;
+  border-radius: 6px;
+}
+
+.doc-row:active,
+.doc-row:hover {
+  background: var(--panel-2);
+}
+
+.doc-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.doc-title::after {
+  content: " ›";
+  color: var(--muted);
+}
+
+.doc-summary {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.doc-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--muted);
+  vertical-align: middle;
+}
+
+.doc-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 60rem;
+  margin: 0 auto;
+  min-height: 100%;
+}
+
+.doc-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  padding: 0.25rem 0;
+}
+
+.doc-pdf {
+  flex: 1;
+  min-height: 70vh;
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+/* Rendered Markdown: larger than the rest of the UI, read at arm's length. */
+.doc {
+  font-size: 1.1rem;
+  line-height: 1.55;
+  padding: 1rem 1.5rem 1.5rem;
+}
+
+.doc h1 {
+  font-size: 1.6rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.doc h2 {
+  font-size: 1.3rem;
+  margin: 1.5rem 0 0.5rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid #334155;
+}
+
+.doc h3 {
+  font-size: 1.15rem;
+  margin: 1.25rem 0 0.4rem;
+}
+
+/* Numbered steps: big, clear step numbers. */
+.doc ol {
+  padding-left: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.doc ol > li {
+  counter-increment: step;
+  position: relative;
+  padding: 0.35rem 0 0.35rem 2.6rem;
+  min-height: 2.2rem;
+}
+
+.doc ol > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0.3rem;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.doc ol ol > li::before {
+  background: var(--panel-2);
+}
+
+.doc ul {
+  padding-left: 1.4rem;
+}
+
+.doc li > p {
+  margin: 0.2rem 0;
+}
+
+.doc img {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: 0.5rem 0;
+  border-radius: 6px;
+}
+
+.doc table {
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+  width: 100%;
+}
+
+.doc th,
+.doc td {
+  border: 1px solid #334155;
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.doc th {
+  background: var(--panel-2);
+}
+
+.doc code {
+  background: var(--panel-2);
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+  font-size: 0.95em;
+}
+
+.doc a {
+  color: #7dd3fc;
+}
+
+.doc input[type="checkbox"] {
+  width: 1.2rem;
+  height: 1.2rem;
+  vertical-align: middle;
+}
+
+.doc blockquote {
+  margin: 0.75rem 0;
+  padding: 0.5rem 1rem;
+  border-left: 4px solid var(--muted);
+  background: var(--panel-2);
+  border-radius: 0 6px 6px 0;
+}
+
+/* GitHub-style alerts: > [!WARNING] etc. (see docs.go). */
+.doc .alert-title {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0 0 0.2rem;
+}
+.doc .alert-note,
+.doc .alert-tip {
+  border-left-color: var(--off);
+}
+.doc .alert-important {
+  border-left-color: var(--done);
+}
+.doc .alert-warning {
+  border-left-color: var(--warn);
+  background: #3b2f12;
+}
+.doc .alert-warning .alert-title {
+  color: var(--warn);
+}
+.doc .alert-caution {
+  border-left-color: var(--fault);
+  background: #3f1d1d;
+}
+.doc .alert-caution .alert-title {
+  color: #fca5a5;
+}
+
+.fault-doc {
+  margin-top: 0.5rem;
+}
+
+.docs-usb summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+/* ---- Tests (station page) ---- */
+
+.pill.st-paused {
+  background: var(--warn);
+  color: #1c1917;
+}
+.pill.st-ready {
+  background: #1e3a5f;
+  border: 1px solid var(--off);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.stack input,
+.stack select,
+.stack textarea {
+  width: 100%;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+textarea,
+input[type="date"] {
+  font: inherit;
+  background: #0b1220;
+  color: var(--text);
+  border: 1px solid #475569;
+  border-radius: 8px;
+  padding: 0.5rem 0.6rem;
+  min-height: 44px;
+  resize: vertical;
+}
+
+.test-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem 0.75rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.test-fields .wide {
+  grid-column: 1 / -1;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.form-actions .spacer {
+  flex: 1;
+}
+
+.test-panel h2 small {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.end-test {
+  margin-top: 0.75rem;
+  border-top: 1px solid #334155;
+  padding-top: 0.5rem;
+}
+
+.end-test summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  color: #fca5a5;
+}
+
+.reasons {
+  border: 0;
+  padding: 0;
+  margin: 0.5rem 0;
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.reasons legend {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-bottom: 0.3rem;
+}
+
+.reasons label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0 0.9rem;
+  border: 1px solid #475569;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.reasons label:has(input:checked) {
+  border-color: var(--accent);
+  background: #0c2d48;
+}
+
+.reasons input {
+  width: 20px;
+  height: 20px;
+}
+
+.end-test .stack {
+  margin-bottom: 0.6rem;
+}
+
+/* ---- Results ---- */
+
+.results-page,
+.test-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.4rem 0.6rem;
+  margin-bottom: 0.6rem;
+}
+
+.filter-grid input,
+.filter-grid select {
+  min-height: 40px;
+}
+
+.results-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.4rem;
+}
+
+.results-head h2 {
+  margin: 0;
+}
+
+.results-head h2 small,
+.panel h2 small {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.results-head .spacer {
+  flex: 1;
+}
+
+.btn-sm {
+  min-height: 36px;
+  padding: 0 0.7rem;
+  font-size: 0.9rem;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table.results {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+table.results th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 500;
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid #475569;
+  white-space: nowrap;
+}
+
+table.results td {
+  padding: 0.55rem 0.5rem; /* tall rows: each is a touch target */
+  border-bottom: 1px solid #334155;
+  white-space: nowrap; /* the table scrolls sideways instead of wrapping */
+}
+
+table.results td.wrap {
+  white-space: normal;
+  min-width: 10rem;
+}
+
+table.results .num,
+table.results th.num {
+  text-align: right;
+}
+
+tr.rowlink {
+  cursor: pointer;
+}
+
+tr.rowlink:hover,
+tr.rowlink:active {
+  background: var(--panel-2);
+}
+
+table.results a {
+  color: #7dd3fc;
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tstatus {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: #334155;
+}
+.ts-active {
+  background: var(--on);
+}
+.ts-completed {
+  background: var(--done);
+}
+.ts-failed {
+  background: var(--fault);
+}
+.ts-aborted {
+  background: #475569;
+}
+
+.test-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0 1.5rem;
+}
+
+.test-notes {
+  white-space: pre-wrap;
+  background: var(--panel-2);
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+}
+
+.test-cols {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 0.6rem;
+  align-items: start;
+}
+
+table.timeline {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+table.timeline td {
+  padding: 0.3rem 0.5rem 0.3rem 0;
+  border-bottom: 1px solid #334155;
+  vertical-align: top;
+}
+
+.nowrap {
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+tr.ev-fault td:last-child {
+  color: #fca5a5;
+}
+tr.ev-ended td:last-child,
+tr.ev-created td:last-child {
+  font-weight: 600;
+}
+
+/* Charts (chart.go) */
+svg.chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+svg.chart .grid {
+  stroke: #334155;
+  stroke-width: 1;
+}
+svg.chart .axis {
+  stroke: #64748b;
+}
+svg.chart .tick {
+  fill: var(--muted);
+  font-size: 12px;
+}
+svg.chart .band {
+  fill: rgba(56, 189, 248, 0.18);
+  stroke: none;
+}
+svg.chart polyline {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+svg.chart .s-main {
+  stroke: #38bdf8;
+  fill: #38bdf8;
+}
+svg.chart .s-start {
+  stroke: #f59e0b;
+  fill: #f59e0b;
+  stroke-width: 1.5;
+}
+svg.chart .s-inrush {
+  stroke: #a78bfa;
+  fill: #a78bfa;
+}
+svg.chart .limit {
+  stroke: #f87171;
+  stroke-dasharray: 6 4;
+  stroke-width: 1.5;
+}
+svg.chart .limit-label {
+  fill: #f87171;
+  font-size: 12px;
+}
+.legend {
+  color: var(--muted);
+  font-size: 0.8rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+}
+.key {
+  display: inline-block;
+  width: 18px;
+  height: 10px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.k-band {
+  background: rgba(56, 189, 248, 0.35);
+}
+.k-main {
+  background: #38bdf8;
+  height: 3px;
+}
+.k-start {
+  background: #f59e0b;
+  height: 3px;
+}
+.k-limit {
+  border-top: 2px dashed #f87171;
+  height: 0;
+}
+
+/* ---- On-screen keyboard (keyboard.js) ---- */
+
+.osk {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100;
+  background: #0b1220;
+  border-top: 1px solid #475569;
+  padding: 0.35rem;
+  display: none;
+  flex-direction: column;
+  gap: 0.3rem;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.osk.open {
+  display: flex;
+}
+
+/* Room under the page so the field being typed into can scroll above it. */
+body.osk-open main {
+  padding-bottom: 290px;
+}
+
+.osk-row {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.osk button {
+  flex: 1;
+  min-height: 46px;
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid #475569;
+  border-radius: 6px;
+}
+
+.osk button:active {
+  background: var(--accent);
+}
+
+.osk .osk-wide {
+  flex: 1.6;
+  font-size: 0.95rem;
+}
+
+.osk .osk-space {
+  flex: 5;
+}
+
+.osk .osk-done {
+  background: var(--on);
+  border-color: var(--on);
+}
+
+.osk.osk-shift [data-key="⇧"] {
+  background: var(--accent);
 }

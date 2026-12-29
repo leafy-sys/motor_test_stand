@@ -1,0 +1,16 @@
+{{define "content"}}
+<div class="doc-page" id="doc-top">
+  {{/* The kiosk has no browser back button: every doc has its own. */}}
+  <div class="toolbar doc-toolbar">
+    <a class="btn btn-ghost btn-link" href="{{.Back}}">← {{.BackLabel}}</a>
+    <span class="spacer"></span>
+    <a class="btn btn-ghost btn-link" href="#doc-top">Top ↑</a>
+  </div>
+
+  {{if .PDF}}
+    <iframe class="doc-pdf" src="/docs/{{.File}}?raw" title="{{.Title}}"></iframe>
+  {{else}}
+    <article class="panel doc">{{.Body}}</article>
+  {{end}}
+</div>
+{{end}}

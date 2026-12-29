@@ -1,0 +1,64 @@
+{{define "content"}}
+<div class="docs-page">
+  {{if .Error}}<div class="flash flash-err">{{.Error}}</div>{{end}}
+  {{if .Loaded}}<div class="flash flash-ok">Loaded {{.Loaded}} files from the USB stick. You can remove it.</div>{{end}}
+
+  {{if or .Procedures .Faults}}
+    {{if .Procedures}}
+    <section class="panel">
+      <h2>How to</h2>
+      <ul class="doc-list">
+        {{range .Procedures}}{{template "docrow" .}}{{end}}
+      </ul>
+    </section>
+    {{end}}
+
+    {{if .Faults}}
+    <section class="panel">
+      <h2>Faults: what to check</h2>
+      <ul class="doc-list">
+        {{range .Faults}}{{template "docrow" .}}{{end}}
+      </ul>
+    </section>
+    {{end}}
+  {{else}}
+    <section class="panel">
+      <h2>No documents yet</h2>
+      <p class="note">Put Markdown (<code>.md</code>) or PDF files in a folder named
+        <code>motor-stand-docs</code> on a USB stick, plug it into the stand and load them below.
+        (They live in <code>{{.Dir}}</code> on the Pi.)</p>
+    </section>
+  {{end}}
+
+  {{if not .ViewOnly}}
+  <details class="panel docs-usb">
+    <summary>Update docs from a USB stick</summary>
+    <p class="note">The stick needs a folder named <code>motor-stand-docs</code>. Its contents
+      <b>replace</b> all docs on the stand.</p>
+    <div hx-get="/docs-usb" hx-trigger="every 3s">{{template "docsticks" .Sticks}}</div>
+  </details>
+  {{end}}
+</div>
+{{end}}
+
+{{define "docrow"}}
+<li>
+  <a class="doc-row" href="/docs/{{.File}}">
+    <span class="doc-title">{{.Title}}{{if .PDF}} <span class="doc-tag">PDF</span>{{end}}</span>
+    {{if .Summary}}<span class="doc-summary">{{.Summary}}</span>{{end}}
+  </a>
+</li>
+{{end}}
+
+{{define "docsticks"}}
+{{range .}}
+<form class="drive" method="post" action="/docs-usb"
+      onsubmit="return confirm('Replace all docs on the stand with the ones on this stick?')">
+  <input type="hidden" name="drive" value="{{.Path}}" />
+  <div><b>{{.Name}}</b> <small>{{.Path}}</small></div>
+  <button class="btn btn-go" type="submit">Load docs from this stick</button>
+</form>
+{{else}}
+<p class="muted">No USB stick with a <code>motor-stand-docs</code> folder found.</p>
+{{end}}
+{{end}}

@@ -27,6 +27,8 @@ type server struct {
 	pages map[string]*template.Template // page file name -> its template set
 	stand Stand
 	usb   usbFinder // where to look for USB sticks (export)
+	docs  docLibrary
+	hist  *history // test records, for the Results pages and suggestions
 }
 
 // basePage is what layout.html needs. Page structs embed it; Go promotes
@@ -35,6 +37,10 @@ type basePage struct {
 	Title string
 	Nav   string // which nav link is highlighted
 	Sim   bool   // show the SIMULATION badge
+	// ViewOnly: the browser is on another PC (see viewonly.go). Layout puts
+	// a "view-only" class on <body>; CSS hides the controls and app.js
+	// disables the form fields. The server refuses the POSTs regardless.
+	ViewOnly bool
 }
 
 // parsePages builds one template set per page: layout + partials + page.
@@ -42,7 +48,7 @@ type basePage struct {
 // within one set the last definition would win.
 func parsePages(fsys fs.FS) (map[string]*template.Template, error) {
 	pages := map[string]*template.Template{}
-	for _, page := range []string{"overview.html", "station.html", "profiles.html", "export.html"} {
+	for _, page := range []string{"overview.html", "station.html", "profiles.html", "results.html", "test.html", "docs.html", "doc.html"} {
 		t, err := template.New(page).Funcs(templateFuncs).ParseFS(fsys,
 			"templates/layout.html", "templates/partials.html", "templates/"+page)
 		if err != nil {
@@ -72,6 +78,13 @@ var templateFuncs = template.FuncMap{
 	},
 	"left": func(v StationView) string { return fmtSecs(max(v.PhaseLenS()-v.PhaseS, 0)) },
 	"when": func(t time.Time) string { return t.Local().Format("Jan 2 15:04:05") },
+	"day":  func(t time.Time) string { return t.Local().Format("2006-01-02") },
+	"stamp": func(t time.Time) string {
+		if t.IsZero() {
+			return "–"
+		}
+		return t.Local().Format("2006-01-02 15:04")
+	},
 	// wrap bundles what one profile form needs; templates can only pass
 	// one value to {{template}}, so several values go in a struct.
 	"wrap": func(p MotorProfile, isNew, errIsMine bool, err string) profileForm {
@@ -114,8 +127,8 @@ func thousands(n int64) string {
 	return b.String()
 }
 
-func (s *server) base(title, nav string) basePage {
-	return basePage{Title: title, Nav: nav, Sim: s.stand.Simulated()}
+func (s *server) base(r *http.Request, title, nav string) basePage {
+	return basePage{Title: title, Nav: nav, Sim: s.stand.Simulated(), ViewOnly: !isLocal(r)}
 }
 
 func (s *server) render(w http.ResponseWriter, page, name string, data any) {
@@ -169,7 +182,7 @@ func (s *server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "overview.html", "layout", struct {
 		basePage
 		Board boardData
-	}{s.base("Motor Test Stand", "overview"), s.board()})
+	}{s.base(r, "Motor Test Stand", "overview"), s.board()})
 }
 
 // renderBoard sends the tiles plus the summary as an out-of-band swap: the
@@ -199,7 +212,7 @@ func (s *server) handleStartSelected(w http.ResponseWriter, r *http.Request) {
 	log.Printf("start selected %v: %d started", ids, n)
 	if n < len(ids) {
 		// Not an error page: say which didn't start, and still refresh.
-		w.Header().Set("HX-Trigger", fmt.Sprintf(`{"flash": "Started %d of %d selected. Faulted, offline, running or finished stations are skipped."}`, n, len(ids)))
+		w.Header().Set("HX-Trigger", fmt.Sprintf(`{"flash": "Started %d of %d selected. Faulted, offline, running or finished stations, and stations without a test, are skipped."}`, n, len(ids)))
 	}
 	s.renderBoard(w)
 }
@@ -217,6 +230,7 @@ type statusData struct {
 	V         StationView
 	Sim       bool
 	SimFaults any
+	FaultDoc  string // troubleshooting doc for the current fault, if any
 }
 
 type stationPage struct {
@@ -227,6 +241,88 @@ type stationPage struct {
 	History   []Fault // newest first, at most 20
 	FormError string
 	Saved     bool
+
+	TestForm  TestFields // setup fields (the open test's, or what was typed)
+	TestError string
+	TestMsg   string
+	Suggest   suggestions
+}
+
+type suggestions struct{ Engineer, Technician, Project []string }
+
+func (s *server) suggestions() suggestions {
+	if s.hist == nil {
+		return suggestions{}
+	}
+	return suggestions{s.hist.suggestions("engineer"), s.hist.suggestions("technician"), s.hist.suggestions("project")}
+}
+
+// stationPageFor fills everything the station page shows. The caller
+// overrides form values and messages after a failed POST.
+func (s *server) stationPageFor(r *http.Request, id int) stationPage {
+	st, _ := s.status(id)
+	p := stationPage{
+		basePage: s.base(r, fmt.Sprintf("Station %d", id), "station"),
+		Status:   st,
+		Cfg:      st.V.Config,
+		Profiles: s.stand.Profiles(),
+		History:  s.recentFaults(id, 20),
+		Suggest:  s.suggestions(),
+	}
+	if st.V.Test != nil {
+		p.TestForm = st.V.Test.TestFields
+	}
+	return p
+}
+
+func parseTestFields(r *http.Request) TestFields {
+	return TestFields{
+		Engineer: r.FormValue("engineer"), Technician: r.FormValue("technician"),
+		TRNumber: r.FormValue("tr"), UnitID: r.FormValue("unit"),
+		Project: r.FormValue("project"), Notes: r.FormValue("notes"),
+	}
+}
+
+// handleTest takes the three test forms: new, edit details, end.
+func (s *server) handleTest(w http.ResponseWriter, r *http.Request) {
+	id, err := stationID(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	f := parseTestFields(r)
+	var msg string
+	switch r.PathValue("op") {
+	case "new":
+		var t TestInfo
+		if t, err = s.stand.NewTest(id, f); err == nil {
+			msg = "Test " + t.Code + " created. Tap Start when the unit is ready."
+		}
+	case "edit":
+		if err = s.stand.UpdateTest(id, f); err == nil {
+			msg = "Details saved."
+		}
+	case "end":
+		reason := EndReason(r.FormValue("reason"))
+		if err = s.stand.EndTest(id, reason, r.FormValue("note")); err == nil {
+			msg = "Test ended (" + reason.String() + ")."
+		}
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	if err == nil {
+		http.Redirect(w, r, fmt.Sprintf("/station/%d?msg=%s", id, url.QueryEscape(msg)), http.StatusSeeOther)
+		return
+	}
+	log.Printf("station %d: test %s refused: %v", id, r.PathValue("op"), err)
+	p := s.stationPageFor(r, id)
+	p.TestError = err.Error()
+	if r.PathValue("op") != "end" {
+		p.TestForm = f // keep what the operator typed
+	}
+	w.WriteHeader(http.StatusUnprocessableEntity)
+	s.render(w, "station.html", "layout", p)
 }
 
 // recentFaults returns up to n faults, newest first.
@@ -249,7 +345,11 @@ func stationID(r *http.Request) (int, error) {
 
 func (s *server) status(id int) (statusData, error) {
 	v, err := s.stand.Station(id)
-	return statusData{V: v, Sim: s.stand.Simulated(), SimFaults: simFaults}, err
+	d := statusData{V: v, Sim: s.stand.Simulated(), SimFaults: simFaults}
+	if v.State.Faulted() && v.Fault != nil {
+		d.FaultDoc = s.docs.forFault(v.Fault.Code)
+	}
+	return d, err
 }
 
 func (s *server) handleStation(w http.ResponseWriter, r *http.Request) {
@@ -258,15 +358,12 @@ func (s *server) handleStation(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	st, _ := s.status(id)
-	s.render(w, "station.html", "layout", stationPage{
-		basePage: s.base(fmt.Sprintf("Station %d", id), "station"),
-		Status:   st,
-		Cfg:      st.V.Config,
-		Profiles: s.stand.Profiles(),
-		History:  s.recentFaults(id, 20),
-		Saved:    r.URL.Query().Has("saved"),
-	})
+	p := s.stationPageFor(r, id)
+	p.Saved = r.URL.Query().Has("saved")
+	if m := r.URL.Query().Get("msg"); len(m) < 200 {
+		p.TestMsg = m
+	}
+	s.render(w, "station.html", "layout", p)
 }
 
 func (s *server) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -279,7 +376,8 @@ func (s *server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "station.html", "status", st)
 }
 
-// handleAction runs one button press: start, stop, clear, reset, inject.
+// handleAction runs one button press: start (also resume), stop (shown as
+// Pause: the test stays open), clear, inject.
 func (s *server) handleAction(w http.ResponseWriter, r *http.Request) {
 	id, err := stationID(r)
 	if err != nil {
@@ -294,8 +392,6 @@ func (s *server) handleAction(w http.ResponseWriter, r *http.Request) {
 		err = s.stand.Stop(id)
 	case "clear":
 		err = s.stand.ClearFault(id)
-	case "reset":
-		err = s.stand.ResetCounters(id)
 	case "inject":
 		kind, _ := strconv.Atoi(r.FormValue("kind"))
 		err = s.stand.Inject(id, SimFault(kind))
@@ -331,23 +427,16 @@ func (s *server) handleConfig(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, fmt.Sprintf("/station/%d?saved", id), http.StatusSeeOther)
 		return
 	}
-	st, _ := s.status(id)
+	p := s.stationPageFor(r, id)
+	p.Cfg, p.FormError = cfg, perr.Error()
 	w.WriteHeader(http.StatusUnprocessableEntity)
-	s.render(w, "station.html", "layout", stationPage{
-		basePage:  s.base(fmt.Sprintf("Station %d", id), "station"),
-		Status:    st,
-		Cfg:       cfg,
-		Profiles:  s.stand.Profiles(),
-		History:   s.recentFaults(id, 20),
-		FormError: perr.Error(),
-	})
+	s.render(w, "station.html", "layout", p)
 }
 
 func parseConfig(r *http.Request, id int) (StationConfig, error) {
 	cfg := StationConfig{
 		ID:      id,
 		Enabled: r.FormValue("enabled") == "on",
-		Label:   strings.TrimSpace(r.FormValue("label")),
 		Profile: r.FormValue("profile"),
 	}
 	var bad []string
@@ -379,7 +468,7 @@ func (s *server) handleProfiles(w http.ResponseWriter, r *http.Request) {
 	nw := defaultProfile()
 	nw.Name = ""
 	s.render(w, "profiles.html", "layout", profilesPage{
-		basePage: s.base("Motor profiles", "profiles"),
+		basePage: s.base(r, "Motor profiles", "profiles"),
 		Profiles: s.stand.Profiles(),
 		New:      nw,
 		Saved:    r.URL.Query().Get("saved"),
@@ -399,7 +488,7 @@ func (s *server) handleSaveProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := profilesPage{
-		basePage: s.base("Motor profiles", "profiles"),
+		basePage: s.base(r, "Motor profiles", "profiles"),
 		Profiles: s.stand.Profiles(),
 		Error:    err.Error(),
 	}
