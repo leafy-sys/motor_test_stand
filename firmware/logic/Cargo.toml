@@ -1,0 +1,10 @@
+[package]
+name = "logic"
+version = "0.1.0"
+edition = "2024"
+
+# The station controller, protocol codec and ADC maths: everything the
+# firmware decides, with no hardware access. `no_std`, so the firmware uses
+# it as-is; it has no dependencies, so `cargo test` runs it on the PC.
+
+[dependencies]

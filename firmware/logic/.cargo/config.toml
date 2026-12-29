@@ -1,0 +1,5 @@
+# firmware/.cargo/config.toml makes the RP2040 the default target. This
+# folder is below it, so override that here: building or testing the logic
+# crate from firmware/logic/ targets the PC you're on.
+[build]
+target = "host-tuple"
