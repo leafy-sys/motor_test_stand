@@ -836,3 +836,107 @@ every channel.
    820k/200k, MCP6004-I/P.
 4. Case rev 2 with the terminal strips on both sides; second box.
 5. Bench-test the amplifier boards at 3.3 V and decide the driver stage.
+
+## 2026-12-28 — Session 7: production firmware, deploy kit, box 1 bring-up
+
+Context: about a week of vacation left (back ~2027-01-04), and both boxes
+must be ready to install. For this install week Claude writes the
+firmware/HMI in full and Robert builds the hardware, reviewing the
+safety-critical parts. (This overrides "guide, don't hand over" for this
+week only.) "No more simulations": the HMI no longer falls back to a
+simulated stand.
+
+Note: there is no JOURNAL entry for Session 6 (2026-12-16, commit a3da692,
+HMI baseline + protocol v1 + firmware 0.2.0). The vault note "Motor Test
+Stand Session 06 - HMI Baseline with a Simulated Stand" is its record.
+
+### Firmware 0.9.1 (`firmware/`)
+- New `firmware/logic/` crate (no_std, no deps), tested on the PC with
+  `cargo test` (26 tests; `.cargo/config.toml` sets `target = "host-tuple"`):
+  `line.rs` (line reader/buffer), `adc.rs` (ADS1115 config word, raw → mA),
+  `protocol.rs` (command parser), `station.rs` (state machine, trip rules,
+  controller, S-line reports). Same rules and order as the Go `checkFault`.
+- `src/main.rs` rewritten around it: 50 ms control loop (scan 3 ADS in
+  parallel ≈ 14 ms, step, set pins, feed watchdog), USB CDC rx/tx tasks,
+  5 s heartbeat on defmt, I2C bus scan + per-ADS check at boot.
+- Safety chain: outputs on only in ON; comms timeout 5 s; hardware
+  watchdog 500 ms fed only by the control loop; panic and HardFault
+  handlers clear the output pins through SIO before anything else;
+  outputs active HIGH (pads reset with pull-downs); after any reset a
+  station stays off until the Pi re-sends config and an operator presses
+  Start.
+- `examples/hostpico.rs` + `run-hostpicos.sh`: the real controller logic
+  behind socat PTYs, driven by the real HMI. Verified: cycling, stop,
+  locked-rotor trip, Pico reboot keeps the count, frozen HMI → comms lost.
+
+### HMI changes (`hmi/`)
+- `-sim` must be explicit; no Picos and no `-sim` = exit with an error.
+- New fault 8 "Controller reset while running": the Pi raises it when a
+  running station's Pico comes back unconfigured, latches it, reseeds.
+- Tests pass (`go test ./...`), arm64 cross-build works.
+
+### Docs and deployment
+- `docs/protocol.md` (v1 spec), `docs/hardware.md` (pins, ADS map, divider,
+  safety chain, IOVDD warning).
+- `deploy/`: systemd unit (`motor-hmi.service`), env file, `install.sh`,
+  README with flashing, install, kiosk and an 8-step acceptance test.
+
+### Box 1 bring-up (desktop, Arch)
+- Toolchain on the desktop: rustup; `cargo install probe-rs-tools --version
+  '^0.32' --locked`; udev rule `69-probe-rs.rules` (2e8a:000c, `uaccess`);
+  serial access on Arch = group `uucp` (not `dialout`).
+- Box 1 Pico serial `50444672886FA61C` (label: A61C). The uncased bench
+  Pico is `50444672B094671C`.
+- I2C: all three ADS answer (0x48/0x49/0x4A). ADDR straps GND/VDD/SDA.
+- **Bug found: every channel read ~8 A with nothing connected.** The ADS
+  input sat at ~0.8 V: the cap/R2 ground legs were joined to each other but
+  not to the black CT− wire, so no channel had a ground return and the
+  inputs floated. Found with a jumper (CT+→CT− changed nothing) and the
+  meter (bus ↔ Pico GND OK, ground legs ↔ bus open). Fixed by bridging the
+  wire end to the legs on every row → 15 mA idle (≈12 counts, ADS offset).
+- Scale check on S1 main: 10 V → 19.8 A, 5 V → 9.89 A (≈1 % low,
+  linear = gain error from 1 % resistors; no calibration needed).
+- **Channel map check** (bench supply on each terminal, watch which tile
+  trips "Current while OFF"): S1–S3, S6 correct; S4/S5 were reversed on
+  ADS3. Fixed in firmware, not by re-soldering: S4 = ADS3 A0/A1,
+  S5 = ADS3 A2/A3. Version bumped to 0.9.1 so the HELLO line shows the
+  map. Box 2 must be wired the same way.
+- Two separate GND buses (left/right) to two Pico GND pins: fine.
+
+### Decisions
+- Pi owns persistence (cycle counts, faults, config); Pico owns timing,
+  trips and outputs; Pico counts are the truth while configured.
+- Comms loss: trip immediately (fault "Comms lost"), no finish-and-hold.
+- Wrong channel map fixed in firmware (`CHANNELS`) rather than hardware.
+- No per-channel calibration: thresholds come from baseline runs on the
+  same channel, which absorb the ~1 % gain error.
+
+### Open questions
+- Driver board input common: must be GND/COM− (active-high). If it is
+  COM+, outputs would be active-low and every motor would turn on during a
+  Pico reset: stop and rethink.
+- All-six-on IOVDD test (6 × ~8 mA) not done.
+- CT range jumper 20 A on every AcuAMP still to confirm in the cabinet.
+- The first heartbeat says `pi=talking` for 5 s before any Pi: cosmetic.
+
+### Files changed
+- Repo: `firmware/` (src/main.rs, Cargo.toml/lock, new `logic/`), `hmi/`
+  (main.go, model.go, core.go, core_test.go, README.md), new `docs/`,
+  `deploy/`, `JOURNAL.md`, `CLAUDE.md`.
+- Vault: `99 - WORKBENCH/Motor Test Stand/Motor Test Stand Session 07 - Production Firmware and Box 1 Bring-Up/`
+  (session note, `Box Outputs Wiring.svg`, concepts: Floating Input, Ground
+  Return Path, Gain Error and Offset Error, Galvanic Isolation,
+  Optocoupler, Low-Side Switching, Solid-State Relay (SSR), Fail-Safe
+  Design, Pseudo-Terminal (PTY); guides: Host-Side Testing of Embedded
+  Logic, Troubleshooting a Floating ADC Channel, Serial and USB Device
+  Access on Linux).
+
+### Next steps
+1. Box 1 outputs: GP10–15 → IN1–6, O1–6 → SSR−, SSR+ → 24 V+ (diagram in
+   the vault Session 07 note). Bench profile with min running = 0;
+   all-six-on pin voltage test.
+2. Build box 2 the same way (ADS3 wiring as box 1), same binary, repeat
+   the beep, scale and channel-map checks.
+3. Deploy on the Pi: `install.sh`, `/etc/default/motor-hmi` (PICO_A = box
+   with stations 1–6), kiosk; run the acceptance test in `deploy/README.md`.
+4. Commit this session's work (nothing committed yet).

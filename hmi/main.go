@@ -23,12 +23,17 @@ func main() {
 	dataPath := flag.String("data", "data/stand.json", "where config, counters and fault history are saved")
 	picoA := flag.String("pico-a", "", "serial port of Pico A (stations 1–6), e.g. /dev/serial/by-id/usb-...")
 	picoB := flag.String("pico-b", "", "serial port of Pico B (stations 7–12)")
-	sim := flag.Bool("sim", false, "use two virtual Picos (the default when no -pico-a/-pico-b is given)")
+	sim := flag.Bool("sim", false, "use two virtual Picos instead of real ones (bench/demo only)")
 	usbRoots := flag.String("usb", "/media/,/run/media/", "comma-separated mount prefixes searched for USB sticks")
 	flag.Parse()
 
-	if *picoA == "" && *picoB == "" {
-		*sim = true
+	// No silent fallback to simulation: on the stand, a typo in a Pico path
+	// must not produce a screen full of "running" motors that don't exist.
+	switch {
+	case *sim && (*picoA != "" || *picoB != ""):
+		log.Fatal("-sim can't be combined with -pico-a/-pico-b")
+	case !*sim && *picoA == "" && *picoB == "":
+		log.Fatal("no Picos given: pass -pico-a and/or -pico-b (see deploy/README.md), or -sim for a simulation")
 	}
 
 	pages, err := parsePages(templatesFS)

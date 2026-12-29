@@ -206,7 +206,28 @@ func (c *core) onStatus(l *picoLink, r statusReport) {
 
 	c.mu.Lock()
 	rec := c.st[id-1]
+	prev := rec.live
 	rec.live, rec.seen = r, now
+
+	// A station that was running comes back unconfigured: its Pico reset
+	// mid-test. The output is off (a reset does that), but the test stopped
+	// without anyone pressing Stop, so latch a fault the operator will see.
+	// SEED below then hands the fault to the Pico, so Start is refused until
+	// it is cleared.
+	if !r.Configured && prev.Configured && prev.State.Running() && !rec.latched {
+		f := Fault{Code: FaultPicoReset, At: now, Cycle: rec.cnt.Cycles, State: prev.State,
+			PhaseS: float64(prev.PhaseMs) / 1000, MainA: float64(prev.MainMa) / 1000,
+			StartA: float64(prev.StartMa) / 1000}
+		rec.last, rec.latched = &f, true
+		rec.faults = append(rec.faults, f)
+		if len(rec.faults) > maxFaultHistory {
+			rec.faults = rec.faults[len(rec.faults)-maxFaultHistory:]
+		}
+		c.dirty = true
+		log.Printf("station %d: Pico %s reset while running", id, l.name)
+		c.requestSave()
+		rec.lastSeed = time.Time{} // seed now, not after reseedEvery
+	}
 
 	switch {
 	case rec.seedPending:

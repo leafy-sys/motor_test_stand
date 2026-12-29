@@ -174,6 +174,10 @@ const (
 	FaultCurrentWhileOff            // current while not ON (SSR shorted)
 	FaultCommsLost                  // the Pico heard nothing from the Pi for 5 s
 	FaultSensor                     // ADC read failed while running
+	// FaultPicoReset: the Pico rebooted (watchdog, power, cable) while the
+	// station was running. Raised by the Pi, which sees a running station
+	// come back unconfigured; sent to the Pico only inside SEED.
+	FaultPicoReset
 )
 
 func (f FaultCode) String() string {
@@ -194,6 +198,8 @@ func (f FaultCode) String() string {
 		return "Comms lost"
 	case FaultSensor:
 		return "Sensor (ADC) error"
+	case FaultPicoReset:
+		return "Controller reset while running"
 	}
 	return "Unknown fault"
 }
@@ -215,6 +221,8 @@ func (f FaultCode) Hint() string {
 		return "The Pico stopped hearing from the Pi and stopped the station. Check the USB cable and that the HMI is running."
 	case FaultSensor:
 		return "The Pico couldn't read the current sensors. Check the I2C wiring and the ADS1115 boards."
+	case FaultPicoReset:
+		return "The station controller restarted mid-test (power, USB cable, or a firmware watchdog reset). Check the USB cable and the Pi's log, then clear and restart."
 	}
 	return ""
 }

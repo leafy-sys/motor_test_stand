@@ -72,23 +72,18 @@ answers. I'll ask explicitly if I want the full answer.
 
 ## Current status
 _Replace this block each session; don't append to it._
-- 2026-12-15 (short session, no code): perfboard layout done for the CT
-  front end. On-hand divider 680k+680k / 330k (ratio 0.195), 0.1 µF,
-  **no clamp diodes** (15 V → 2.93 V; unpowered ADS → ~5 µA). One channel
-  = 4 rows (R1 flat on row 0, R2 + C upright, CT− on row 2 to a centre GND
-  bus); 6 channels per side, rows 0–3 left empty for MCP6004s later.
-  Diagrams: vault Session 05 folder.
-- **All 24 CTs are needed → back to 2 Picos, 6 stations each**, split by
-  station. Each Pico = 12 channels = 3 ADS1115 = one identical board/case.
-- CT terminals: **5.08 mm pitch**, 12 per side, 24 per box (48 total), plus
-  outputs/power still to count.
-- Open: same-chip vs. different-chip ADS for a station's two CTs; driver
-  stage (6 optos ≈ 45 mA); first channel not yet bench-tested.
-- Pico → Go link works (`seq=N raw=N mv=N` over USB CDC, `hmi/pico.go`,
-  `/reading`). Firmware in `firmware/` (Rust 1.100, embassy-rp 0.10,
-  probe-rs 0.32 on the Pi, 3-wire probe). ADS1115 at 0x48 on I2C0 (GP4/GP5).
-- Cabinet: one SSR per station; 3 CTs per station labelled (STAn-CT…), one
-  wire through CT14+CT15 (mistake or dual range?); 24 V = NI PS-16.
+- 2026-12-28 (Session 7, install week; Claude writes the code this week,
+  see memory): firmware **0.9.1** (`firmware/` + no_std `firmware/logic/`,
+  26 host tests), HMI without silent sim fallback, `docs/` (protocol,
+  hardware) and `deploy/` (systemd, install.sh, kiosk, acceptance test).
+  Nothing committed yet.
+- **Box 1 sensing done:** 3 ADS at 0x48/49/4A, all 12 channels verified
+  (idle ~15 mA, 10 V → 19.8 A), channel map fixed in firmware (S4 = ADS3
+  A0/A1, S5 = A2/A3; box 2 must match). Box 1 Pico serial …A61C.
+- Next: box 1 outputs (GP10–15 → opto board → SSR−; check the input common
+  is GND/COM− = active-high; all-six-on IOVDD test), build box 2, deploy
+  on the Pi and run `deploy/README.md` acceptance test. Back at work ~Jan 4.
+- Desktop (Arch): probe-rs udev rule in place; serial needs group `uucp`.
 - Claude runs on the Pi at work and the Arch desktop at home, never on the
   Windows work laptop (only Gemini is approved there).
 
@@ -220,17 +215,17 @@ checkpoint for the other department, not a hard demo.
 ### HMI baseline (Go + HTMX, simulated stand)
 - [x] M1 Skeleton: go mod init, net/http + html/template, one page; embed.FS
       for templates/static/htmx.min.js
-- [ ] M2 Data model (structs only, reviewed before building on it): station
+- [x] M2 Data model (structs only, reviewed before building on it): station
       config vs. state, MotorProfile + thresholds, state machine, fault record
-- [ ] Draft the Pico ↔ Pi message lists (up: telemetry/events/faults; down:
+- [x] Draft the Pico ↔ Pi message lists (up: telemetry/events/faults; down:
       config/commands), since the data model depends on them
-- [ ] Decide who holds the source of truth for the cycle count (Pico flash,
+- [x] Decide who holds the source of truth for the cycle count (Pico flash,
       SQLite, or both) and how disagreements are resolved
-- [ ] M3 Simulator behind an interface (fake inrush/running current, cycles,
+- [x] M3 Simulator behind an interface (fake inrush/running current, cycles,
       injected failures); pick mutex vs. single-owner goroutine for state
-- [ ] M4 Overview screen: 12-tile grid (8 active), live updates via HTMX
+- [x] M4 Overview screen: 12-tile grid (8 active), live updates via HTMX
       polling; sized for the 10.1" touchscreen
-- [ ] M5 Controls + config: start/stop/clear fault, on/off times, motor
+- [x] M5 Controls + config: start/stop/clear fault, on/off times, motor
       profile; decide what is editable while a station runs
 - [ ] Cross-compile for the Pi 5 (arm64) and run it in Chromium kiosk mode
 - [ ] Show the UI to the other department
@@ -240,7 +235,7 @@ checkpoint for the other department, not a hard demo.
       per-cycle steady-state current
 - [x] First Pico → Pi link: one text line/s over USB CDC, shown in the
       HMI (`hmi/pico.go`, `/reading`)
-- [ ] Serial protocol: framing choice (newline JSON vs. COBS + postcard),
+- [x] Serial protocol: framing choice (newline JSON vs. COBS + postcard),
       message rates for display vs. logging
 - [x] Stable Pico device names: /dev/serial/by-id, USB serial number =
       flash unique ID (map serial → station group still to decide)
@@ -268,23 +263,23 @@ checkpoint for the other department, not a hard demo.
       pitch, 48 CT positions + outputs/power + spares)
 - [x] Perfboard layout: one channel + full 12-channel board (2026-12-15,
       diagrams in vault Session 05)
-- [ ] Solder board 1, bench-test one channel first (10 V → ~1.95 V)
-- [ ] Decide ADS mapping: a station's main/start CTs on the same or
+- [x] Solder board 1, bench-test one channel first (10 V → ~1.95 V)
+- [x] Decide ADS mapping: a station's main/start CTs on the same or
       different ADS chips
 
 ### Pico firmware (Rust, Embassy)
 - [x] F0: blinky + defmt over RTT via probe-rs (`cargo run`)
-- [ ] One ADS1115 reading one sensor through the divider (defmt output):
+- [x] One ADS1115 reading one sensor through the divider (defmt output):
       done with a bench supply standing in for the sensor; real CT waits
       for the 15 V overload clamp
 - [ ] GPIO → amplifier → SSR, timed on/off cycle
-- [ ] Thresholds, trip logic, cycle counting
-- [ ] Fault table: commanded on/off × main current × start current × time
+- [x] Thresholds, trip logic, cycle counting
+- [x] Fault table: commanded on/off × main current × start current × time
       since start (stuck centrifugal switch, zero current while ON, current
       while OFF)
-- [ ] Hardware watchdog + comms-timeout watchdog; decide timeout behavior
+- [x] Hardware watchdog + comms-timeout watchdog; decide timeout behavior
       (stop immediately vs. finish cycle and hold)
-- [ ] Persistent cycle count storage
+- [x] Persistent cycle count storage
 - [ ] Second Pico (stations 7–12)
 
 ### Stand integration

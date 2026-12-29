@@ -9,13 +9,13 @@ protocol, so simulation exercises the whole path.
 
 ```bash
 cd hmi
-go run .                                   # simulation: http://localhost:8090
+go run . -sim                              # simulation: http://localhost:8090
 go run . -pico-a /dev/serial/by-id/usb-Motor_Test_Stand_Station_Controller_<ID>-if00
 go run . -pico-a <path A> -pico-b <path B> # both Picos (stations 1–6, 7–12)
 ```
 
-Flags: `-addr` (default `:8090`), `-pico-a`, `-pico-b`, `-sim` (forced
-simulation), `-data` (default `data/stand.json`: config, profiles,
+Flags: `-addr` (default `:8090`), `-pico-a`, `-pico-b`, `-sim` (virtual
+Picos; required to run without real ones), `-data` (default `data/stand.json`: config, profiles,
 counters, fault history), `-usb` (mount prefixes searched for USB sticks,
 default `/media/,/run/media/`).
 

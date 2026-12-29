@@ -183,3 +183,37 @@ func TestCoreResetCountersSticks(t *testing.T) {
 		t.Errorf("cycles = %d after reset, want 0 (old reports must not undo it)", v.Counters.Cycles)
 	}
 }
+
+// A Pico that reboots mid-test (watchdog, brown-out) must not leave a
+// station quietly "Stopped": the Pi latches a fault and seeds it back.
+func TestCorePicoResetWhileRunningLatchesFault(t *testing.T) {
+	st := &store{path: t.TempDir() + "/stand.json"}
+	picoA := fast(0)
+	r := startRig(t, st, picoA, fast(6))
+	r.onlineAll(t)
+	cfg := defaultConfig(1, defaultProfile().Name)
+	cfg.OnTimeS, cfg.OffTimeS = 60, 5
+	r.c.UpdateConfig(cfg)
+	r.c.Start(1)
+	eventually(t, "running", 3*time.Second, func() bool { return r.state(1).Running() })
+
+	// Reboot Pico A in place: same connection, every station forgotten.
+	picoA.mu.Lock()
+	picoA.st = fast(0).st
+	picoA.mu.Unlock()
+
+	eventually(t, "reset fault latched", 5*time.Second, func() bool {
+		v, _ := r.c.Station(1)
+		return v.State == StateFaulted && v.Fault != nil && v.Fault.Code == FaultPicoReset
+	})
+	if err := r.c.Start(1); err == nil {
+		// Start is refused by the Pico (ERR START faulted); the state must stay Faulted.
+		time.Sleep(500 * time.Millisecond)
+	}
+	if s := r.state(1); s != StateFaulted {
+		t.Fatalf("state after Start = %v, want still Faulted", s)
+	}
+	if s := r.state(2); s == StateFaulted {
+		t.Fatalf("station 2 (not running) must not get the reset fault")
+	}
+}

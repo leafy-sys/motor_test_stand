@@ -1,0 +1,21 @@
+# systemd unit for the test-stand HMI. Installed by install.sh, which fills
+# in @USER@ (the desktop user: it needs the dialout group for the Picos and
+# access to USB sticks mounted under /media/<user> for exports).
+[Unit]
+Description=Motor test stand HMI
+After=network.target
+
+[Service]
+User=@USER@
+SupplementaryGroups=dialout
+EnvironmentFile=/etc/default/motor-hmi
+# Counters and fault history live here; survives reinstalls.
+StateDirectory=motor-hmi
+ExecStart=/usr/local/bin/motor-hmi -addr 127.0.0.1:8090 -data /var/lib/motor-hmi/stand.json -pico-a ${PICO_A} -pico-b ${PICO_B}
+Restart=always
+RestartSec=2
+# SIGTERM → the HMI saves and exits; give it time.
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target
